@@ -274,10 +274,50 @@ public sealed class StorySessionTests
         Assert.Throws<ArgumentException>(() => new StorySession(project, overrides));
         Assert.Throws<ArgumentException>(() => new StorySession(project,
             new Dictionary<Guid, VariableValue> { [Guid.NewGuid()] = new VariableValue.Flag(true) }));
+        Assert.Throws<ArgumentException>(() => new StorySession(project,
+            new Dictionary<Guid, VariableValue> { [number.Id] = new MutableVariableValue() }));
 
         var started = session.Start();
         Assert.Equal(new VariableValue.Number(7), started.Variables[number.Id]);
         Assert.Equal(flag.DefaultValue, started.Variables[flag.Id]);
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void UnsupportedDefaultsFaultWithoutExposingTheValue(bool nullValue)
+    {
+        var invalid = new VariableDefinition(Guid.NewGuid(), "Черновик", nullValue ? null! : new MutableVariableValue());
+        var valid = Number();
+        var line = Say("Реплика");
+        var entry = Scene(line);
+        var project = Project(entry, [invalid, valid]);
+
+        var diagnostic = Assert.Single(ProjectValidation.Validate(project));
+        var faulted = new StorySession(project).Start();
+
+        Assert.Equal("unsupported-variable-value", diagnostic.Code);
+        Assert.Contains(invalid.Id.ToString("D"), diagnostic.Message);
+        Assert.Equal(RuntimeStatus.Faulted, faulted.Status);
+        Assert.Equal(diagnostic, Assert.Single(faulted.Diagnostics));
+        Assert.False(faulted.Variables.ContainsKey(invalid.Id));
+        Assert.Equal(valid.DefaultValue, faulted.Variables[valid.Id]);
+        Assert.Null(faulted.Dialogue);
+        Assert.NotEmpty(JsonSerializer.Serialize(faulted));
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void SnapshotsRejectUnsupportedVariableValues(bool nullValue)
+    {
+        var variables = new Dictionary<Guid, VariableValue>
+        {
+            [Guid.NewGuid()] = nullValue ? null! : new MutableVariableValue()
+        };
+
+        Assert.Throws<ArgumentException>(() => new RuntimeSnapshot(Guid.NewGuid(), Guid.NewGuid(), variables,
+            new DialogueState(Guid.NewGuid(), "Реплика"), [], new StageState(null, []), RuntimeStatus.Waiting, []));
     }
 
     [Fact]
@@ -358,4 +398,9 @@ public sealed class StorySessionTests
         (otherScenes ?? []).Append(entry).ToDictionary(scene => scene.Id),
         (variables ?? []).ToDictionary(variable => variable.Id),
         (assets ?? []).ToDictionary(asset => asset.Id));
+
+    private sealed record MutableVariableValue() : VariableValue(new VariableValue.Number(0))
+    {
+        public List<string> Items { get; } = [];
+    }
 }

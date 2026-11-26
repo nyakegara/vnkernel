@@ -5,8 +5,10 @@ namespace NovelEngine.Runtime;
 public sealed class StorySession
 {
     private const int StepLimit = 10_000;
-    private readonly ProjectSnapshot project;
     private readonly IReadOnlyList<Diagnostic> projectDiagnostics;
+    private readonly Dictionary<Guid, SceneDocument> scenes;
+    private readonly HashSet<Guid> assetIds;
+    private readonly Dictionary<Guid, VariableValue> defaults;
     private Dictionary<Guid, VariableValue> variables;
     private Guid sceneId;
     private int commandIndex;
@@ -18,7 +20,11 @@ public sealed class StorySession
         ArgumentNullException.ThrowIfNull(project);
 
         projectDiagnostics = ProjectValidation.Validate(project);
-        this.project = projectDiagnostics.Count == 0 ? CopyProject(project) : project;
+        scenes = projectDiagnostics.Count == 0 ? CopyScenes(project.Scenes) : [];
+        assetIds = project.Assets.Keys.ToHashSet();
+        defaults = project.Variables.Where(entry => entry.Value.DefaultValue is VariableValue.Number or VariableValue.Flag)
+            .OrderBy(entry => entry.Key)
+            .ToDictionary(entry => entry.Key, entry => entry.Value.DefaultValue);
         variables = CreateVariables(initialValues, nameof(initialValues));
         sceneId = project.Manifest.EntrySceneId;
     }
@@ -63,7 +69,7 @@ public sealed class StorySession
             throw new ArgumentException($"Вариант {optionId:D} недоступен в текущем выборе.", nameof(optionId));
         }
 
-        var choice = (ChoiceCommand)project.Scenes[sceneId].Commands[commandIndex];
+        var choice = (ChoiceCommand)scenes[sceneId].Commands[commandIndex];
         sceneId = choice.Options.First(option => option.Id == optionId).TargetSceneId;
         commandIndex = 0;
         return RunUntilWait();
@@ -87,7 +93,7 @@ public sealed class StorySession
             throw new ArgumentException("Сохранённое состояние должно указывать на точку ожидания без ошибок.", nameof(snapshot));
         }
 
-        if (!project.Scenes.TryGetValue(snapshot.SceneId, out var scene))
+        if (!scenes.TryGetValue(snapshot.SceneId, out var scene))
         {
             throw new ArgumentException($"Сцена {snapshot.SceneId:D} отсутствует. Требуется перенос сохранения.", nameof(snapshot));
         }
@@ -103,7 +109,7 @@ public sealed class StorySession
             throw new ArgumentException($"Команда {waitingId:D} отсутствует в сохранённой сцене. Требуется перенос сохранения.", nameof(snapshot));
         }
 
-        if (snapshot.Stage.BackgroundAssetId is { } background && !project.Assets.ContainsKey(background))
+        if (snapshot.Stage.BackgroundAssetId is { } background && !assetIds.Contains(background))
         {
             throw new ArgumentException($"Ресурс сохранённого фона {background:D} отсутствует.", nameof(snapshot));
         }
@@ -127,7 +133,7 @@ public sealed class StorySession
     {
         for (var step = 1; ; step++)
         {
-            var scene = project.Scenes[sceneId];
+            var scene = scenes[sceneId];
             if (commandIndex == scene.Commands.Count)
             {
                 return Publish(RuntimeStatus.Ended);
@@ -211,8 +217,7 @@ public sealed class StorySession
 
     private Dictionary<Guid, VariableValue> CreateVariables(IReadOnlyDictionary<Guid, VariableValue>? values, string parameterName)
     {
-        var result = project.Variables.OrderBy(entry => entry.Key)
-            .ToDictionary(entry => entry.Key, entry => entry.Value.DefaultValue);
+        var result = new Dictionary<Guid, VariableValue>(defaults);
         if (values is null)
         {
             return result;
@@ -222,7 +227,7 @@ public sealed class StorySession
         {
             if (!result.TryGetValue(id, out var defaultValue))
             {
-                throw new ArgumentException($"Переменная {id:D} отсутствует в проекте.", parameterName);
+                throw new ArgumentException($"В проекте нет переменной {id:D} с допустимым начальным значением.", parameterName);
             }
 
             if (value is null || value.GetType() != defaultValue.GetType())
@@ -272,15 +277,11 @@ public sealed class StorySession
             .Select(option => new ChoiceOptionState(option.Id, option.TextId, option.Text))
             .ToArray();
 
-    private static ProjectSnapshot CopyProject(ProjectSnapshot project) => project with
-    {
-        Scenes = project.Scenes.ToDictionary(entry => entry.Key, entry => entry.Value with
+    private static Dictionary<Guid, SceneDocument> CopyScenes(IReadOnlyDictionary<Guid, SceneDocument> scenes) =>
+        scenes.ToDictionary(entry => entry.Key, entry => entry.Value with
         {
             Commands = entry.Value.Commands.Select(CopyCommand).ToArray()
-        }),
-        Variables = new Dictionary<Guid, VariableDefinition>(project.Variables),
-        Assets = new Dictionary<Guid, AssetDefinition>(project.Assets)
-    };
+        });
 
     private static StoryCommand CopyCommand(StoryCommand command)
     {

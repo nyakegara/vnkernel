@@ -22,6 +22,10 @@ public static class ProjectValidation
             foreach (var (key, variable) in project.Variables.OrderBy(entry => entry.Key))
             {
                 RegisterCatalogId(key, variable.Id);
+                if (variable.DefaultValue is not (VariableValue.Number or VariableValue.Flag))
+                {
+                    Report("unsupported-variable-value", $"У переменной {variable.Id:D} неподдерживаемое начальное значение.");
+                }
             }
 
             foreach (var (key, asset) in project.Assets.OrderBy(entry => entry.Key))
@@ -127,7 +131,11 @@ public static class ProjectValidation
             switch (condition)
             {
                 case CompareCondition comparison:
-                    ValidateVariableType(comparison.VariableId, comparison.Value.GetType(), location);
+                    if (comparison.Value is { } value)
+                    {
+                        ValidateVariableType(comparison.VariableId, value.GetType(), location);
+                    }
+
                     if (!comparison.IsOperatorSupported())
                     {
                         Report("invalid-comparison", $"Операция сравнения недопустима для переменной {comparison.VariableId:D}.", location);
@@ -157,7 +165,7 @@ public static class ProjectValidation
             {
                 Report("missing-variable", $"Переменная {variableId:D} отсутствует.", location);
             }
-            else if (variable.DefaultValue.GetType() != type)
+            else if (variable.DefaultValue?.GetType() != type)
             {
                 Report("wrong-variable-type", $"У переменной {variableId:D} неверный тип.", location);
             }
