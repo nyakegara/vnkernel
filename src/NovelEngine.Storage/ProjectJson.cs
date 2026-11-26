@@ -23,7 +23,7 @@ internal static class ProjectJson
         {
             new VariableValueConverter(),
             new StoryCommandConverter(),
-            new JsonStringEnumConverter<ComparisonOperator>(JsonNamingPolicy.CamelCase, allowIntegerValues: false)
+            new ComparisonOperatorConverter()
         }
     };
 
@@ -130,6 +130,28 @@ internal static class ProjectJson
             }
             writer.WriteEndObject();
         }
+    }
+
+    private sealed class ComparisonOperatorConverter : JsonConverter<ComparisonOperator>
+    {
+        private static readonly Dictionary<string, ComparisonOperator> Operators =
+            Enum.GetValues<ComparisonOperator>().ToDictionary(FormatOperator, StringComparer.Ordinal);
+
+        public override ComparisonOperator Read(ref Utf8JsonReader reader, Type typeToConvert, JsonSerializerOptions options)
+        {
+            if (reader.TokenType == JsonTokenType.String && Operators.TryGetValue(reader.GetString()!, out var value))
+            {
+                return value;
+            }
+
+            throw new JsonException("Поле operator должно содержать одну поддерживаемую операцию сравнения.");
+        }
+
+        public override void Write(Utf8JsonWriter writer, ComparisonOperator value, JsonSerializerOptions options) =>
+            writer.WriteStringValue(FormatOperator(value));
+
+        private static string FormatOperator(ComparisonOperator value) => JsonNamingPolicy.CamelCase.ConvertName(
+            Enum.GetName(value) ?? throw new JsonException("Неизвестная операция сравнения."));
     }
 
     private sealed class VariableValueConverter : JsonConverter<VariableValue>

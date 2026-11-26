@@ -64,6 +64,29 @@ public sealed class StoryCommandRoundTripTests : IDisposable
         Assert.Equal(original, await File.ReadAllBytesAsync(sceneFile));
     }
 
+    [Theory]
+    [InlineData("\"notEqual, lessThan\"")]
+    [InlineData("\"LessThan\"")]
+    [InlineData("\" lessThan \"")]
+    [InlineData("\"unsupported\"")]
+    [InlineData("2")]
+    public async Task InvalidComparisonOperatorIsRejectedOnLoad(string operatorJson)
+    {
+        var number = new VariableDefinition(Guid.NewGuid(), "Счёт", new VariableValue.Number(5));
+        var condition = new CompareCondition(number.Id, ComparisonOperator.LessThan, new VariableValue.Number(5));
+        var project = StoryValidationTests.CreateProject(new EndCommand(Guid.NewGuid(), condition)) with
+        {
+            Variables = new Dictionary<Guid, VariableDefinition> { [number.Id] = number }
+        };
+        await store.SaveAsync(root, project);
+        var sceneFile = Path.Combine(root, "scenes", $"{project.Manifest.EntrySceneId:D}.json");
+        var scene = JsonNode.Parse(await File.ReadAllTextAsync(sceneFile))!;
+        scene["commands"]![0]!["condition"]!["operator"] = JsonNode.Parse(operatorJson);
+        await File.WriteAllTextAsync(sceneFile, scene.ToJsonString());
+
+        await Assert.ThrowsAsync<JsonException>(() => store.LoadAsync(root));
+    }
+
     [Fact]
     public async Task UnknownDiscriminatorRetainsOpaquePayloadAndBlocksExecution()
     {
