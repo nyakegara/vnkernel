@@ -10,8 +10,6 @@ public sealed record ProjectSnapshot(
     IReadOnlyDictionary<Guid, VariableDefinition> Variables,
     IReadOnlyDictionary<Guid, AssetDefinition> Assets);
 
-public abstract record StoryCommand(Guid Id);
-
 public abstract record VariableValue
 {
     private VariableValue()

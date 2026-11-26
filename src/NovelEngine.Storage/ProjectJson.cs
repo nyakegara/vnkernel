@@ -1,6 +1,7 @@
 using System.Text.Encodings.Web;
 using System.Text.Json;
 using System.Text.Json.Serialization;
+using System.Text.Json.Serialization.Metadata;
 using System.Text.Unicode;
 using NovelEngine.Domain;
 
@@ -16,7 +17,14 @@ internal static class ProjectJson
         NewLine = "\n",
         RespectNullableAnnotations = true,
         RespectRequiredConstructorParameters = true,
-        Converters = { new VariableValueConverter() }
+        AllowOutOfOrderMetadataProperties = true,
+        TypeInfoResolver = new DefaultJsonTypeInfoResolver { Modifiers = { ConfigureConditions } },
+        Converters =
+        {
+            new VariableValueConverter(),
+            new StoryCommandConverter(),
+            new JsonStringEnumConverter<ComparisonOperator>(JsonNamingPolicy.CamelCase, allowIntegerValues: false)
+        }
     };
 
     internal static T Read<T>(byte[] bytes) =>
@@ -38,6 +46,91 @@ internal static class ProjectJson
     }
 
     internal static byte[] Write<T>(T document) => JsonSerializer.SerializeToUtf8Bytes(document, Options);
+
+    private static void ConfigureConditions(JsonTypeInfo typeInfo)
+    {
+        if (typeInfo.Type == typeof(Condition))
+        {
+            typeInfo.PolymorphismOptions = new JsonPolymorphismOptions
+            {
+                TypeDiscriminatorPropertyName = "type",
+                DerivedTypes =
+                {
+                    new JsonDerivedType(typeof(CompareCondition), "compare"),
+                    new JsonDerivedType(typeof(AllCondition), "all"),
+                    new JsonDerivedType(typeof(AnyCondition), "any")
+                }
+            };
+        }
+    }
+
+    private sealed class StoryCommandConverter : JsonConverter<StoryCommand>
+    {
+        private static readonly Dictionary<string, Type> CommandTypes = new(StringComparer.Ordinal)
+        {
+            ["say"] = typeof(SayCommand),
+            ["setNumber"] = typeof(SetNumberCommand),
+            ["addNumber"] = typeof(AddNumberCommand),
+            ["setFlag"] = typeof(SetFlagCommand),
+            ["choice"] = typeof(ChoiceCommand),
+            ["jump"] = typeof(JumpCommand),
+            ["setBackground"] = typeof(SetBackgroundCommand),
+            ["end"] = typeof(EndCommand)
+        };
+
+        public override StoryCommand Read(ref Utf8JsonReader reader, Type typeToConvert, JsonSerializerOptions options)
+        {
+            using var document = JsonDocument.ParseValue(ref reader);
+            var command = document.RootElement;
+            if (command.ValueKind != JsonValueKind.Object
+                || !command.TryGetProperty("type", out var type)
+                || type.ValueKind != JsonValueKind.String
+                || string.IsNullOrWhiteSpace(type.GetString()))
+            {
+                throw new JsonException("У команды отсутствует строковое поле type.");
+            }
+
+            var discriminator = type.GetString()!;
+            if (CommandTypes.TryGetValue(discriminator, out var commandType))
+            {
+                return (StoryCommand)command.Deserialize(commandType, options)!;
+            }
+
+            if (!command.TryGetProperty("id", out var id)
+                || id.ValueKind != JsonValueKind.String
+                || !id.TryGetGuid(out var commandId))
+            {
+                throw new JsonException("У неизвестной команды отсутствует корректный ID.");
+            }
+
+            return new OpaqueCommand(commandId, discriminator, command.Clone());
+        }
+
+        public override void Write(Utf8JsonWriter writer, StoryCommand value, JsonSerializerOptions options)
+        {
+            if (value is OpaqueCommand opaque)
+            {
+                opaque.RawJson.WriteTo(writer);
+                return;
+            }
+
+            var commandType = value.GetType();
+            var discriminator = CommandTypes.FirstOrDefault(entry => entry.Value == commandType).Key;
+            if (discriminator is null)
+            {
+                throw new JsonException("Неизвестный тип команды.");
+            }
+
+            writer.WriteStartObject();
+            writer.WriteString("type", discriminator);
+            var command = JsonSerializer.SerializeToElement(value, commandType, options);
+            foreach (var property in command.EnumerateObject())
+            {
+                property.WriteTo(writer);
+            }
+            writer.WriteEndObject();
+        }
+    }
 
     private sealed class VariableValueConverter : JsonConverter<VariableValue>
     {
