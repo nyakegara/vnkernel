@@ -1,0 +1,9 @@
+<Solution>
+  <Folder Name="/src/">
+    <Project Path="src/NovelEngine.Domain/NovelEngine.Domain.csproj" />
+    <Project Path="src/NovelEngine.Storage/NovelEngine.Storage.csproj" />
+  </Folder>
+  <Folder Name="/tests/">
+    <Project Path="tests/NovelEngine.Storage.Tests/NovelEngine.Storage.Tests.csproj" />
+  </Folder>
+</Solution>

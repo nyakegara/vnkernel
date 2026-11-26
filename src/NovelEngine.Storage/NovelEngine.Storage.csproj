@@ -1,0 +1,6 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <ItemGroup>
+    <ProjectReference Include="../NovelEngine.Domain/NovelEngine.Domain.csproj" />
+    <InternalsVisibleTo Include="NovelEngine.Storage.Tests" />
+  </ItemGroup>
+</Project>
