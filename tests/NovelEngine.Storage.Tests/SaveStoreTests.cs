@@ -1,3 +1,5 @@
+using System.Diagnostics;
+using System.Text.Json;
 using NovelEngine.Domain;
 using NovelEngine.Runtime;
 
@@ -77,23 +79,91 @@ public sealed class SaveStoreTests : IDisposable
         Assert.Contains(ChoiceId.ToString("D"), result.Message);
     }
 
-    [Fact]
-    public async Task InterruptedWriteKeepsPreviousSave()
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task InterruptedWriteKeepsPreviousSave(bool cancel)
     {
         var project = CreateProject();
-        var original = Capture(project);
-        await store.WriteAsync(root, Slot, original);
-        var interrupted = new SaveStore(new InterruptFileSystem());
+        await store.WriteAsync(root, Slot, Capture(project));
+        await store.WriteAsync(root, Slot, Capture(project, number: 7));
+        using var cancellation = new CancellationTokenSource();
+        var interrupted = new SaveStore(new InterruptFileSystem(cancel ? cancellation : null));
         var next = Capture(project, number: 11);
 
-        await Assert.ThrowsAsync<IOException>(() => interrupted.WriteAsync(root, Slot, next));
+        if (cancel)
+        {
+            await Assert.ThrowsAnyAsync<OperationCanceledException>(() => interrupted.WriteAsync(root, Slot, next, cancellation.Token));
+        }
+        else
+        {
+            await Assert.ThrowsAsync<IOException>(() => interrupted.WriteAsync(root, Slot, next));
+        }
 
-        var saved = await store.ReadAsync(root, Slot);
-        Assert.Equal(new VariableValue.Number(7), saved.State.Variables[NumberId]);
+        Assert.Equal(new VariableValue.Number(11), (await store.ReadAsync(root, Slot)).State.Variables[NumberId]);
+        Assert.Equal(new VariableValue.Number(7), (await ReadBackupAsync()).State.Variables[NumberId]);
         await store.WriteAsync(root, Slot, next);
         Assert.Equal(new VariableValue.Number(15), (await store.ReadAsync(root, Slot)).State.Variables[NumberId]);
-        var backup = Assert.Single(Directory.GetFiles(root, "*.bak"));
-        Assert.Equal(new VariableValue.Number(7), ProjectJson.Read<SaveEnvelope>(await File.ReadAllBytesAsync(backup)).State.Variables[NumberId]);
+        Assert.Equal(new VariableValue.Number(11), (await ReadBackupAsync()).State.Variables[NumberId]);
+    }
+
+    [Theory]
+    [InlineData(RuntimeStatus.Ended, false, false)]
+    [InlineData(RuntimeStatus.Faulted, false, true)]
+    [InlineData(RuntimeStatus.Waiting, true, true)]
+    [InlineData(RuntimeStatus.Waiting, false, false)]
+    public async Task InvalidWaitStateCannotReplaceSave(RuntimeStatus status, bool hasCommand, bool hasDiagnostic)
+    {
+        var original = Capture(CreateProject());
+        await store.WriteAsync(root, Slot, original);
+        var state = original.State;
+        var invalid = new RuntimeSnapshot(state.SceneId, hasCommand ? state.CommandId : null, state.Variables,
+            state.Dialogue, state.Options, state.Stage, status, hasDiagnostic ? [new Diagnostic("error", "Сбой")] : []);
+
+        await Assert.ThrowsAsync<ArgumentException>(() => store.WriteAsync(root, Slot, original with { State = invalid }));
+
+        Assert.Equal(ChoiceId, (await store.ReadAsync(root, Slot)).State.CommandId);
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task ProfileCannotUseJunction(bool linkIsAncestor)
+    {
+        var target = Directory.CreateDirectory(Path.Combine(root, "target")).FullName;
+        var link = Path.Combine(root, "link");
+        await CreateDirectoryLinkAsync(link, target);
+        try
+        {
+            var profile = linkIsAncestor ? Path.Combine(link, "profile") : link;
+            await Assert.ThrowsAsync<InvalidDataException>(() => store.WriteAsync(profile, Slot, Capture(CreateProject())));
+            await Assert.ThrowsAsync<InvalidDataException>(() => store.ReadAsync(profile, Slot));
+            Assert.Empty(Directory.EnumerateFileSystemEntries(target));
+        }
+        finally
+        {
+            Directory.Delete(link);
+        }
+    }
+
+    [Fact]
+    public async Task SlotCannotUseReparsePoint()
+    {
+        await store.WriteAsync(root, Slot, Capture(CreateProject()));
+        var path = Assert.Single(Directory.GetFiles(root, "*.json"));
+        var target = Directory.CreateDirectory(Path.Combine(root, "target")).FullName;
+        File.Delete(path);
+        await CreateDirectoryLinkAsync(path, target);
+        try
+        {
+            await Assert.ThrowsAsync<InvalidDataException>(() => store.ReadAsync(root, Slot));
+            await Assert.ThrowsAsync<InvalidDataException>(() => store.WriteAsync(root, Slot, Capture(CreateProject())));
+            Assert.Empty(Directory.EnumerateFileSystemEntries(target));
+        }
+        finally
+        {
+            Directory.Delete(path);
+        }
     }
 
     [Fact]
@@ -104,7 +174,7 @@ public sealed class SaveStoreTests : IDisposable
         Assert.Equal(CompatibilityStatus.UnsupportedFormat, SaveCompatibility.Check(project, save).Status);
         await store.WriteAsync(root, Slot, Capture(project));
         var path = Assert.Single(Directory.GetFiles(root, "*.json"));
-        await File.WriteAllTextAsync(path, """{"saveFormatVersion":2,"state":"new format"}""");
+        await File.WriteAllTextAsync(path, """{"saveFormatVersion":2,"state":"new format","backupGeneration":"new format"}""");
 
         var error = await Assert.ThrowsAsync<NotSupportedException>(() => store.ReadAsync(root, Slot));
 
@@ -150,6 +220,35 @@ public sealed class SaveStoreTests : IDisposable
 
     public void Dispose() => Directory.Delete(root, recursive: true);
 
+    private async Task<SaveEnvelope> ReadBackupAsync()
+    {
+        var path = Assert.Single(Directory.GetFiles(root, "*.json"));
+        using var current = JsonDocument.Parse(await File.ReadAllBytesAsync(path));
+        var backup = current.RootElement.TryGetProperty("backupGeneration", out var generation)
+            ? $"{path}.{(generation.GetBoolean() ? 1 : 0)}.bak"
+            : path + ".bak";
+        return ProjectJson.Read<SaveEnvelope>(await File.ReadAllBytesAsync(backup));
+    }
+
+    private static async Task CreateDirectoryLinkAsync(string link, string target)
+    {
+        if (!OperatingSystem.IsWindows())
+        {
+            Directory.CreateSymbolicLink(link, target);
+            return;
+        }
+
+        var junction = new ProcessStartInfo("powershell.exe") { UseShellExecute = false };
+        junction.ArgumentList.Add("-NoProfile");
+        junction.ArgumentList.Add("-Command");
+        junction.ArgumentList.Add("New-Item -ErrorAction Stop -ItemType Junction -Path $env:NOVEL_TEST_LINK -Target $env:NOVEL_TEST_TARGET | Out-Null");
+        junction.Environment["NOVEL_TEST_LINK"] = link;
+        junction.Environment["NOVEL_TEST_TARGET"] = target;
+        using var process = Process.Start(junction)!;
+        await process.WaitForExitAsync();
+        Assert.Equal(0, process.ExitCode);
+    }
+
     private static SaveEnvelope Capture(ProjectSnapshot project, long number = 3)
     {
         var session = new StorySession(project, new Dictionary<Guid, VariableValue> { [NumberId] = new VariableValue.Number(number) });
@@ -184,16 +283,20 @@ public sealed class SaveStoreTests : IDisposable
             new Dictionary<Guid, AssetDefinition> { [BackgroundId] = new(BackgroundId, $"assets/{BackgroundId:D}.png", "background") });
     }
 
-    private sealed class InterruptFileSystem : ProjectFileSystem
+    private sealed class InterruptFileSystem(CancellationTokenSource? cancellation) : ProjectFileSystem
     {
         internal override void ReplaceFile(string source, string destination)
         {
-            if (Path.GetExtension(destination) == ".json")
+            if (cancellation is null && Path.GetExtension(destination) == ".json")
             {
                 throw new IOException("Simulated interruption before publishing the save.");
             }
 
             base.ReplaceFile(source, destination);
+            if (Path.GetExtension(destination) == ".bak")
+            {
+                cancellation?.Cancel();
+            }
         }
     }
 }

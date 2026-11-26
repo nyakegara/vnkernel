@@ -17,6 +17,8 @@ public sealed record CompatibilityResult(CompatibilityStatus Status, string? Mes
 
 public static class SaveCompatibility
 {
+    internal const string InvalidWaitMessage = "В сохранении нет допустимой точки ожидания.";
+
     public static CompatibilityResult Check(ProjectSnapshot project, SaveEnvelope save)
     {
         ArgumentNullException.ThrowIfNull(project);
@@ -33,10 +35,9 @@ public static class SaveCompatibility
                 SaveStore.UnsupportedFormatMessage(save.SaveFormatVersion));
         }
 
-        if (save.State is null || save.State.Status != RuntimeStatus.Waiting
-            || save.State.CommandId is null || save.State.Diagnostics.Count != 0)
+        if (!IsWaitingState(save.State))
         {
-            return new CompatibilityResult(CompatibilityStatus.InvalidSave, "В сохранении нет допустимой точки ожидания.");
+            return new CompatibilityResult(CompatibilityStatus.InvalidSave, InvalidWaitMessage);
         }
 
         // Story releases can differ as long as the saved references and variable types remain valid.
@@ -55,4 +56,7 @@ public static class SaveCompatibility
             return new CompatibilityResult(CompatibilityStatus.InvalidProject, exception.Message);
         }
     }
+
+    internal static bool IsWaitingState(RuntimeSnapshot? state) =>
+        state is { Status: RuntimeStatus.Waiting, CommandId: not null, Diagnostics.Count: 0 };
 }

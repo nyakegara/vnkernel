@@ -31,29 +31,36 @@ public sealed class SaveStore
     public async Task WriteAsync(string profileRoot, string slotId, SaveEnvelope save, CancellationToken ct = default)
     {
         ArgumentNullException.ThrowIfNull(save);
-        ArgumentNullException.ThrowIfNull(save.State);
+        if (!SaveCompatibility.IsWaitingState(save.State))
+        {
+            throw new ArgumentException(SaveCompatibility.InvalidWaitMessage, nameof(save));
+        }
+
         CheckFormatVersion(save.SaveFormatVersion);
         var path = GetSlotPath(profileRoot, slotId);
-        var bytes = ProjectJson.Write(save);
+        var lockPath = CheckFilePath(path + ".lock");
+        var draft = CheckFilePath(path + ".tmp");
         ct.ThrowIfCancellationRequested();
         Directory.CreateDirectory(Path.GetDirectoryName(path)!);
-        using var lease = await files.OpenLockAsync(path + ".lock", write: true, ct);
-        var draft = path + ".tmp";
-        var backup = path + ".bak";
-        var backupDraft = backup + ".tmp";
-        File.Delete(draft);
-        File.Delete(backupDraft);
+        using var lease = await files.OpenLockAsync(lockPath, write: true, ct);
 
-        await files.WriteNewAsync(draft, bytes, ct);
         var previous = await files.ReadIfExistsAsync(path, ct);
+        bool? generation = null;
         if (previous is not null)
         {
+            // The current file selects its backup. Stage into the other generation until the new file is published.
+            generation = ProjectJson.Read<BackupHeader>(previous).BackupGeneration != true;
+            var backup = CheckFilePath($"{path}.{(generation.Value ? 1 : 0)}.bak");
+            var backupDraft = CheckFilePath(backup + ".tmp");
+            File.Delete(backupDraft);
             await files.WriteNewAsync(backupDraft, previous, ct);
             ct.ThrowIfCancellationRequested();
             files.ReplaceFile(backupDraft, backup);
         }
 
-        // Publish only after the replacement and, when present, the previous save have reached disk.
+        var bytes = ProjectJson.Write(new SaveFile(save.ProjectId, save.SaveFormatVersion, save.StoryVersion, save.State, generation));
+        File.Delete(draft);
+        await files.WriteNewAsync(draft, bytes, ct);
         ct.ThrowIfCancellationRequested();
         files.ReplaceFile(draft, path);
     }
@@ -83,8 +90,25 @@ public sealed class SaveStore
             throw new ArgumentException("Недопустимый идентификатор слота сохранения.", nameof(slotId));
         }
 
-        return Path.Combine(Path.GetFullPath(profileRoot), $"slot-{slotId}.json");
+        var root = new DirectoryInfo(Path.GetFullPath(profileRoot));
+        for (DirectoryInfo? directory = root; directory is not null; directory = directory.Parent)
+        {
+            ProjectPaths.TryGetSafeAttributes(directory.FullName);
+        }
+
+        return CheckFilePath(Path.Combine(root.FullName, $"slot-{slotId}.json"));
+    }
+
+    private static string CheckFilePath(string path)
+    {
+        ProjectPaths.TryGetSafeAttributes(path);
+        return path;
     }
 
     private sealed record SaveFormatHeader(int SaveFormatVersion);
+
+    private sealed record BackupHeader(bool? BackupGeneration = null);
+
+    private sealed record SaveFile(Guid ProjectId, int SaveFormatVersion, string StoryVersion, RuntimeSnapshot State,
+        bool? BackupGeneration);
 }

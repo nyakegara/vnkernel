@@ -94,7 +94,7 @@ internal sealed class ProjectPaths
 
         if ((attributes & FileAttributes.ReparsePoint) != 0)
         {
-            throw new InvalidDataException($"Ссылки недопустимы в файлах проекта: {path}.");
+            throw new InvalidDataException($"Ссылки недопустимы в хранилище: {path}.");
         }
 
         return attributes;
