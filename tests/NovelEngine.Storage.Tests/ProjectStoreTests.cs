@@ -37,8 +37,10 @@ public sealed class ProjectStoreTests : IDisposable
         Assert.True(File.Exists(Path.Combine(Root, "scenes", "b2b2b2b2-2222-2222-2222-222222222222.json")));
     }
 
-    [Fact]
-    public async Task SecondSaveProducesNoDiff()
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task SecondSaveProducesNoDiff(bool incompleteIgnoreFile)
     {
         var project = CreateProject();
         await store.SaveAsync(Root, project, TestContext);
@@ -48,6 +50,10 @@ public sealed class ProjectStoreTests : IDisposable
             "-c", $"core.hooksPath={Path.Combine(temporary, "no-hooks")}", "-c", "commit.gpgSign=false",
             "commit", "--quiet", "-m", "Initial fixture");
         var before = CaptureDocuments();
+        if (incompleteIgnoreFile)
+        {
+            await File.WriteAllBytesAsync(Path.Combine(Root, ".novelengine", ".gitignore"), [], TestContext);
+        }
 
         await store.SaveAsync(Root, project with
         {
@@ -79,6 +85,28 @@ public sealed class ProjectStoreTests : IDisposable
         await store.SaveAsync(Root, next, TestContext);
         Assert.Equal(next.Manifest, (await store.LoadAsync(Root, TestContext)).Manifest);
         Assert.False(File.Exists(Path.Combine(Root, "scenes", $"{OtherSceneId:D}.json")));
+    }
+
+    [Fact]
+    public async Task RecoveryKeepsPreviousSceneThatIsStillOpenForReading()
+    {
+        if (!OperatingSystem.IsWindows())
+        {
+            return;
+        }
+
+        var previous = CreateProject();
+        await store.SaveAsync(Root, previous, TestContext);
+        var before = CaptureDocuments();
+        var retainedPath = Path.Combine(Root, "scenes", $"{OtherSceneId:D}.json");
+        await using var reader = new FileStream(retainedPath, FileMode.Open, FileAccess.Read, FileShare.Read);
+
+        await Assert.ThrowsAnyAsync<IOException>(() => store.SaveAsync(Root, CreateProject(revised: true), TestContext));
+        Assert.NotEqual(before["project.json"], await File.ReadAllBytesAsync(Path.Combine(Root, "project.json"), TestContext));
+
+        var recovered = await store.LoadAsync(Root, TestContext);
+        Assert.Equal(previous.Scenes[OtherSceneId].Name, recovered.Scenes[OtherSceneId].Name);
+        AssertDocumentsEqual(before);
     }
 
     [Fact]
@@ -181,6 +209,15 @@ public sealed class ProjectStoreTests : IDisposable
         {
             Directory.Delete(link);
         }
+    }
+
+    [Fact]
+    public async Task NullAssetCatalogEntryIsRejectedAsInvalidData()
+    {
+        await store.SaveAsync(Root, CreateProject(), TestContext);
+        await File.WriteAllTextAsync(Path.Combine(Root, "assets.json"), "[null]", TestContext);
+
+        await Assert.ThrowsAsync<InvalidDataException>(() => store.LoadAsync(Root, TestContext));
     }
 
     [Fact]

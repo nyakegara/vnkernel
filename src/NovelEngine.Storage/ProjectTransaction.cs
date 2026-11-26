@@ -77,6 +77,12 @@ internal sealed class ProjectTransaction(ProjectPaths paths, ProjectFileSystem f
             if (entry.Existed)
             {
                 var previous = await files.ReadAsync(paths.Get(BackupPath(index)), CancellationToken.None);
+                var current = await files.ReadIfExistsAsync(destination, CancellationToken.None);
+                if (current is not null && previous.AsSpan().SequenceEqual(current))
+                {
+                    continue;
+                }
+
                 await files.WriteNewAsync(restorePath, previous, CancellationToken.None);
                 Directory.CreateDirectory(Path.GetDirectoryName(destination)!);
                 files.ReplaceFile(restorePath, destination);

@@ -72,14 +72,9 @@ public sealed class ProjectStore
         Directory.CreateDirectory(paths.Get(ProjectPaths.MetadataDirectory));
         using var lease = await files.OpenLockAsync(paths.Get(ProjectPaths.LockFile), write: true, ct);
         await CheckExistingFormatAsync(paths, ct);
+        await EnsureMetadataIgnoredAsync(paths, ct);
         var transaction = new ProjectTransaction(paths, files);
         await transaction.RecoverAsync();
-
-        var ignorePath = paths.Get(ProjectPaths.IgnoreFile);
-        if (!File.Exists(ignorePath))
-        {
-            await files.WriteNewAsync(ignorePath, "*\n"u8.ToArray(), ct);
-        }
 
         var changes = await FindChangesAsync(paths, documents, ct);
         await transaction.SaveAsync(changes, ct);
@@ -94,7 +89,9 @@ public sealed class ProjectStore
         CheckFormatVersion(ProjectJson.ReadFormatVersion(manifestBytes));
         var manifest = ProjectJson.Read<ProjectDocument>(manifestBytes);
         var variables = ProjectJson.Read<VariableDefinition[]>(await files.ReadAsync(paths.Get(ProjectPaths.VariablesFile), ct));
-        var assets = ProjectJson.Read<AssetDefinition[]>(await files.ReadAsync(paths.Get(ProjectPaths.AssetsFile), ct));
+        var assets = IndexCatalog(
+            ProjectJson.Read<AssetDefinition[]>(await files.ReadAsync(paths.Get(ProjectPaths.AssetsFile), ct)),
+            asset => asset.Id);
 
         var scenes = new Dictionary<Guid, SceneDocument>();
         foreach (var path in paths.EnumerateSceneFiles())
@@ -108,13 +105,27 @@ public sealed class ProjectStore
             scenes.Add(scene.Id, scene);
         }
 
-        foreach (var asset in assets)
+        foreach (var asset in assets.Values)
         {
             paths.GetAssetPath(asset);
         }
 
-        return new ProjectSnapshot(
-            manifest, scenes, IndexCatalog(variables, variable => variable.Id), IndexCatalog(assets, asset => asset.Id));
+        return new ProjectSnapshot(manifest, scenes, IndexCatalog(variables, variable => variable.Id), assets);
+    }
+
+    private async Task EnsureMetadataIgnoredAsync(ProjectPaths paths, CancellationToken ct)
+    {
+        var ignorePath = paths.Get(ProjectPaths.IgnoreFile);
+        var existing = await files.ReadIfExistsAsync(ignorePath, ct);
+        if (existing.AsSpan().SequenceEqual("*\n"u8))
+        {
+            return;
+        }
+
+        var draftPath = paths.Get(ProjectPaths.IgnoreFile + ".tmp");
+        File.Delete(draftPath);
+        await files.WriteNewAsync(draftPath, "*\n"u8.ToArray(), ct);
+        files.ReplaceFile(draftPath, ignorePath);
     }
 
     private static Dictionary<string, byte[]> SerializeSnapshot(ProjectPaths paths, ProjectSnapshot project)
