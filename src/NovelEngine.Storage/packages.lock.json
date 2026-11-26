@@ -4,6 +4,12 @@
     "net10.0": {
       "novelengine.domain": {
         "type": "Project"
+      },
+      "novelengine.runtime": {
+        "type": "Project",
+        "dependencies": {
+          "NovelEngine.Domain": "[1.0.0, )"
+        }
       }
     }
   }

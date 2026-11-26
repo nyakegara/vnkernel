@@ -90,10 +90,17 @@
       "novelengine.domain": {
         "type": "Project"
       },
-      "novelengine.storage": {
+      "novelengine.runtime": {
         "type": "Project",
         "dependencies": {
           "NovelEngine.Domain": "[1.0.0, )"
+        }
+      },
+      "novelengine.storage": {
+        "type": "Project",
+        "dependencies": {
+          "NovelEngine.Domain": "[1.0.0, )",
+          "NovelEngine.Runtime": "[1.0.0, )"
         }
       }
     }
