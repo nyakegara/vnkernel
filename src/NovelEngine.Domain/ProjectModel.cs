@@ -1,3 +1,5 @@
+using System.Text.Json.Serialization;
+
 namespace NovelEngine.Domain;
 
 public sealed record ProjectDocument(Guid Id, string Title, Guid EntrySceneId, int FormatVersion, string StoryVersion);
@@ -10,6 +12,7 @@ public sealed record ProjectSnapshot(
     IReadOnlyDictionary<Guid, VariableDefinition> Variables,
     IReadOnlyDictionary<Guid, AssetDefinition> Assets);
 
+[JsonConverter(typeof(VariableValueConverter))]
 public abstract record VariableValue
 {
     private VariableValue()
