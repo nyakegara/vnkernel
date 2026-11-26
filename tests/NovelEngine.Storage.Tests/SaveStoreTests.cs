@@ -181,6 +181,49 @@ public sealed class SaveStoreTests : IDisposable
         Assert.Contains("2", error.Message);
     }
 
+    [Theory]
+    [InlineData("{")]
+    [InlineData("""{"saveFormatVersion":1,"backupGeneration":"damaged"}""")]
+    [InlineData("""{"saveFormatVersion":1,"backupGeneration":true,"state":null}""")]
+    public async Task CorruptedPrimaryCanBeReplacedWithoutChangingExistingBackups(string corrupted)
+    {
+        var project = CreateProject();
+        await store.WriteAsync(root, Slot, Capture(project));
+        await store.WriteAsync(root, Slot, Capture(project, number: 7));
+        await store.WriteAsync(root, Slot, Capture(project, number: 11));
+        var path = Assert.Single(Directory.GetFiles(root, "*.json"));
+        var backups = Directory.GetFiles(root, "*.bak").ToDictionary(file => file, File.ReadAllBytes);
+        Assert.Equal(2, backups.Count);
+        await File.WriteAllTextAsync(path, corrupted);
+
+        await store.WriteAsync(root, Slot, Capture(project, number: 15));
+
+        Assert.Equal(new VariableValue.Number(19), (await store.ReadAsync(root, Slot)).State.Variables[NumberId]);
+        foreach (var (file, bytes) in backups)
+        {
+            Assert.Equal(bytes, await File.ReadAllBytesAsync(file));
+        }
+    }
+
+    [Fact]
+    public async Task ExistingFutureFormatIsReportedBeforeWriteTouchesItsStateOrBackups()
+    {
+        var project = CreateProject();
+        await store.WriteAsync(root, Slot, Capture(project));
+        await store.WriteAsync(root, Slot, Capture(project, number: 7));
+        var path = Assert.Single(Directory.GetFiles(root, "*.json"));
+        var backup = Assert.Single(Directory.GetFiles(root, "*.bak"));
+        var backupBytes = await File.ReadAllBytesAsync(backup);
+        const string future = """{"saveFormatVersion":2,"state":{"new":true},"backupGeneration":"new format"}""";
+        await File.WriteAllTextAsync(path, future);
+
+        var error = await Assert.ThrowsAsync<NotSupportedException>(() => store.WriteAsync(root, Slot, Capture(project)));
+
+        Assert.Contains("версии 2", error.Message);
+        Assert.Equal(future, await File.ReadAllTextAsync(path));
+        Assert.Equal(backupBytes, await File.ReadAllBytesAsync(backup));
+    }
+
     [Fact]
     public void ChangedVariableTypeRequiresMigrationWithoutChangingSession()
     {

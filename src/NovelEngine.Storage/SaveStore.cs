@@ -1,3 +1,4 @@
+using System.Text.Json;
 using NovelEngine.Runtime;
 
 namespace NovelEngine.Storage;
@@ -46,11 +47,11 @@ public sealed class SaveStore
 
         var previous = await files.ReadIfExistsAsync(path, ct);
         bool? generation = null;
-        if (previous is not null)
+        if (previous is not null && GetNextBackupGeneration(previous) is { } nextGeneration)
         {
             // The current file selects its backup. Stage into the other generation until the new file is published.
-            generation = ProjectJson.Read<BackupHeader>(previous).BackupGeneration != true;
-            var backup = CheckFilePath($"{path}.{(generation.Value ? 1 : 0)}.bak");
+            generation = nextGeneration;
+            var backup = CheckFilePath($"{path}.{(nextGeneration ? 1 : 0)}.bak");
             var backupDraft = CheckFilePath(backup + ".tmp");
             File.Delete(backupDraft);
             await files.WriteNewAsync(backupDraft, previous, ct);
@@ -73,6 +74,21 @@ public sealed class SaveStore
     }
 
     internal static string UnsupportedFormatMessage(int version) => $"Формат сохранения версии {version} не поддерживается.";
+
+    private static bool? GetNextBackupGeneration(byte[] previous)
+    {
+        try
+        {
+            CheckFormatVersion(ProjectJson.Read<SaveFormatHeader>(previous).SaveFormatVersion);
+            var file = ProjectJson.Read<SaveFile>(previous);
+            return SaveCompatibility.IsWaitingState(file.State) ? file.BackupGeneration != true : null;
+        }
+        catch (Exception exception) when (exception is JsonException or InvalidDataException or ArgumentException)
+        {
+            // A damaged save cannot select a backup reliably. Leave both backup files intact.
+            return null;
+        }
+    }
 
     private static void CheckFormatVersion(int version)
     {
@@ -107,8 +123,6 @@ public sealed class SaveStore
 
     private sealed record SaveFormatHeader(int SaveFormatVersion);
 
-    private sealed record BackupHeader(bool? BackupGeneration = null);
-
     private sealed record SaveFile(Guid ProjectId, int SaveFormatVersion, string StoryVersion, RuntimeSnapshot State,
-        bool? BackupGeneration);
+        bool? BackupGeneration = null);
 }
