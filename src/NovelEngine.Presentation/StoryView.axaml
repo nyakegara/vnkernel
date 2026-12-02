@@ -10,20 +10,21 @@
             <TextBlock x:Name="DiagnosticsText" Foreground="White" FontSize="19" TextWrapping="Wrap" />
           </ScrollViewer>
         </Border>
-        <Border x:Name="StoryPanel" Grid.Row="2" Margin="20" Padding="16" Background="#EB141925"
-                IsVisible="False">
-          <Grid RowDefinitions="Auto,Auto" RowSpacing="12">
-            <ScrollViewer MaxHeight="252">
-              <StackPanel Spacing="10">
-                <TextBlock x:Name="StatusText" Foreground="White" FontSize="21" TextWrapping="Wrap" />
-                <TextBlock x:Name="DialogueText" Foreground="White" FontSize="23" TextWrapping="Wrap" />
-                <StackPanel x:Name="OptionsPanel" Spacing="8" />
-              </StackPanel>
-            </ScrollViewer>
-            <Button x:Name="AdvanceButton" Grid.Row="1" HorizontalAlignment="Right"
-                    Content="Продолжить" Click="RequestAdvance" />
-          </Grid>
-        </Border>
+        <ThemeVariantScope Grid.Row="2" RequestedThemeVariant="Dark">
+          <Border x:Name="StoryPanel" Margin="20" Padding="16" Background="#EB141925" IsVisible="False">
+            <Grid RowDefinitions="Auto,Auto" RowSpacing="12">
+              <ScrollViewer MaxHeight="252">
+                <StackPanel Spacing="10">
+                  <TextBlock x:Name="StatusText" Foreground="White" FontSize="21" TextWrapping="Wrap" />
+                  <TextBlock x:Name="DialogueText" Foreground="White" FontSize="23" TextWrapping="Wrap" />
+                  <StackPanel x:Name="OptionsPanel" Spacing="8" />
+                </StackPanel>
+              </ScrollViewer>
+              <Button x:Name="AdvanceButton" Grid.Row="1" HorizontalAlignment="Right"
+                      Content="Продолжить" Click="RequestAdvance" />
+            </Grid>
+          </Border>
+        </ThemeVariantScope>
       </Grid>
     </Border>
   </Viewbox>

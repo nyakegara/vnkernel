@@ -1,10 +1,15 @@
 using Avalonia;
 using Avalonia.Controls;
+using Avalonia.Controls.Presenters;
 using Avalonia.Headless;
+using Avalonia.Input;
 using Avalonia.Interactivity;
 using Avalonia.LogicalTree;
+using Avalonia.Media;
 using Avalonia.Skia;
+using Avalonia.Styling;
 using Avalonia.Themes.Fluent;
+using Avalonia.VisualTree;
 using NovelEngine.Domain;
 using NovelEngine.Editor.Scenes;
 using NovelEngine.Presentation;
@@ -101,6 +106,68 @@ public sealed class SceneAuthoringTests
         {
             player.Close();
         }
+    });
+
+    [Theory]
+    [InlineData(false, false)]
+    [InlineData(true, false)]
+    [InlineData(false, true)]
+    [InlineData(true, true)]
+    public Task StageButtonsHaveReadableTextInEveryEnabledState(bool choice, bool darkWindow) => OnUi(directory =>
+    {
+        var story = new StoryView();
+        var window = new Window
+        {
+            Width = 960,
+            Height = 540,
+            Content = story,
+            RequestedThemeVariant = darkWindow ? ThemeVariant.Dark : ThemeVariant.Light
+        };
+        var snapshot = new RuntimeSnapshot(Guid.NewGuid(), Guid.NewGuid(), new Dictionary<Guid, VariableValue>(),
+            choice ? null : new DialogueState(Guid.NewGuid(), "Утро"),
+            choice ? [new ChoiceOptionState(Guid.NewGuid(), Guid.NewGuid(), "Выйти к морю")] : [],
+            new StageState(null, []), RuntimeStatus.Waiting, []);
+        story.ShowSnapshot(snapshot, directory.Root, new Dictionary<Guid, AssetDefinition>());
+        window.Show();
+        try
+        {
+            var button = choice
+                ? Assert.IsType<Button>(Assert.Single(Find<StackPanel>(story, "OptionsPanel").Children))
+                : Find<Button>(story, "AdvanceButton");
+            var presenter = Assert.Single(button.GetVisualDescendants().OfType<ContentPresenter>(),
+                control => control.Name == "PART_ContentPresenter");
+            var center = button.TranslatePoint(new Point(button.Bounds.Width / 2, button.Bounds.Height / 2), window);
+            Assert.NotNull(center);
+
+            AssertReadable("normal");
+            Assert.True(button.Focus(NavigationMethod.Tab));
+            AssertReadable("keyboard focus");
+            window.MouseMove(center.Value);
+            Assert.True(button.IsPointerOver);
+            AssertReadable("hover");
+            window.MouseDown(center.Value, MouseButton.Left);
+            Assert.True(button.IsPressed);
+            AssertReadable("pressed");
+            window.MouseUp(center.Value, MouseButton.Left);
+
+            void AssertReadable(string state)
+            {
+                var stage = Overlay(Find<Border>(story, "StageFrame").Background, Colors.Black);
+                var panel = Overlay(Find<Border>(story, "StoryPanel").Background, stage);
+                var background = Overlay(presenter.Background, panel);
+                var foreground = Overlay((button.Content as TextBlock)?.Foreground ?? presenter.Foreground, background);
+                var light = Math.Max(Luminance(foreground), Luminance(background));
+                var dark = Math.Min(Luminance(foreground), Luminance(background));
+                var ratio = (light + 0.05) / (dark + 0.05);
+                Assert.True(ratio >= 4.5, $"{state}: {foreground} on {background}, contrast {ratio:F2}:1");
+            }
+        }
+        finally
+        {
+            window.Close();
+        }
+
+        return Task.CompletedTask;
     });
 
     [Fact]
@@ -231,6 +298,25 @@ public sealed class SceneAuthoringTests
 
     private static void Click(Control control, string name) =>
         Find<Button>(control, name).RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+
+    private static Color Overlay(IBrush? brush, Color behind)
+    {
+        var solid = Assert.IsAssignableFrom<ISolidColorBrush>(brush);
+        var alpha = solid.Opacity * solid.Color.A / 255;
+        byte Blend(byte front, byte back) => (byte)Math.Round(alpha * front + (1 - alpha) * back);
+        return Color.FromRgb(Blend(solid.Color.R, behind.R), Blend(solid.Color.G, behind.G), Blend(solid.Color.B, behind.B));
+    }
+
+    private static double Luminance(Color color)
+    {
+        static double Linear(byte channel)
+        {
+            var component = channel / 255.0;
+            return component <= 0.04045 ? component / 12.92 : Math.Pow((component + 0.055) / 1.055, 2.4);
+        }
+
+        return 0.2126 * Linear(color.R) + 0.7152 * Linear(color.G) + 0.0722 * Linear(color.B);
+    }
 
     private static async Task OnUi(Func<TestDirectory, Task> run)
     {
