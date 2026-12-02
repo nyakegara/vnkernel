@@ -8,6 +8,7 @@ namespace NovelEngine.Editor.Scenes;
 public sealed class SceneEditorViewModel
 {
     private readonly ProjectStore store = new();
+    private readonly Dictionary<Guid, AssetDefinition> pendingImports = [];
     private ProjectSnapshot? project;
     private ProjectSnapshot? savedProject;
     private Guid sceneId;
@@ -156,6 +157,7 @@ public sealed class SceneEditorViewModel
         }
 
         project = Project with { Assets = Add(Project.Assets, id, asset) };
+        pendingImports.Add(id, asset);
         return asset;
     }
 
@@ -164,6 +166,31 @@ public sealed class SceneEditorViewModel
         var snapshot = Project;
         await store.SaveAsync(Root, snapshot, ct);
         savedProject = snapshot;
+        foreach (var id in pendingImports.Keys.Where(snapshot.Assets.ContainsKey).ToArray())
+        {
+            pendingImports.Remove(id);
+        }
+    }
+
+    public async Task DiscardPendingImportsAsync(CancellationToken ct = default)
+    {
+        if (pendingImports.Count == 0)
+        {
+            return;
+        }
+
+        // Loading recovers an interrupted project save before we inspect its published catalog.
+        var published = await store.LoadAsync(Root, ct);
+        foreach (var (id, asset) in pendingImports.ToArray())
+        {
+            ct.ThrowIfCancellationRequested();
+            if (!published.Assets.ContainsKey(id))
+            {
+                File.Delete(ProjectStore.ResolveAssetPath(Root, asset));
+            }
+
+            pendingImports.Remove(id);
+        }
     }
 
     public StoryPlayback StartPreview()

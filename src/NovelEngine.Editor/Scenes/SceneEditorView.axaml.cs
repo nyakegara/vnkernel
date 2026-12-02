@@ -56,6 +56,8 @@ public sealed partial class SceneEditorView : UserControl
         return !TryApplyFields() || model.IsDirty;
     }
 
+    internal Task DiscardPendingImportsAsync() => model?.DiscardPendingImportsAsync() ?? Task.CompletedTask;
+
     private void RefreshCatalogs()
     {
         if (model is null)

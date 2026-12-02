@@ -61,12 +61,18 @@ public sealed partial class MainWindow : Window
                 return;
             }
 
-            if (Editor.HasUnsavedChanges() && !await ConfirmDiscardAsync())
+            var discard = Editor.HasUnsavedChanges();
+            if (discard && !await ConfirmDiscardAsync())
             {
                 return;
             }
 
             var document = await load(root, CancellationToken.None);
+            if (discard)
+            {
+                await Editor.DiscardPendingImportsAsync();
+            }
+
             Editor.Open(document);
             Editor.IsVisible = true;
             ProjectTitle.Text = document.Project.Manifest.Title;
@@ -116,13 +122,23 @@ public sealed partial class MainWindow : Window
         {
             if (await ConfirmDiscardAsync())
             {
+                ProjectButtons.IsEnabled = false;
+                Editor.IsEnabled = false;
+                await Editor.DiscardPendingImportsAsync();
                 closingConfirmed = true;
                 Close();
             }
         }
+        catch (Exception exception) when (exception is IOException or InvalidDataException or UnauthorizedAccessException
+            or NotSupportedException or System.Text.Json.JsonException)
+        {
+            ProjectStatus.Text = $"Не удалось удалить несохранённые ресурсы. {exception.Message}";
+        }
         finally
         {
             closingPrompt = false;
+            ProjectButtons.IsEnabled = true;
+            Editor.IsEnabled = true;
         }
     }
 

@@ -105,7 +105,7 @@ internal sealed class CommandFields
 
     private Func<StoryCommand> Choice(ChoiceCommand command)
     {
-        var options = new List<Func<ChoiceOption>>();
+        var options = new List<(StackPanel Row, Func<ChoiceOption> Read)>();
         var rows = new StackPanel { Spacing = 12 };
         var add = new Button { Name = "AddOptionButton", Content = "Добавить ответ" };
         var index = 0;
@@ -120,35 +120,50 @@ internal sealed class CommandFields
 
         return () =>
         {
-            var updated = options.Select(option => option()).ToArray();
+            var updated = options.Select(option => option.Read()).ToArray();
             return updated.SequenceEqual(command.Options) ? command : command with { Options = Array.AsReadOnly(updated) };
         };
 
-        void AddOption(ChoiceOption option)
+        void AddOption(ChoiceOption? option)
         {
-            var text = new TextBox { Name = $"OptionText{index}", Text = option.Text };
-            var target = SelectScene(project, option.TargetSceneId, $"OptionTarget{index}");
-            var condition = new ConditionFields(project, option.Condition, "Условие показа ответа");
-            var remove = new Button { Content = "Убрать ответ" };
-            var row = new StackPanel
+            var optionIndex = index++;
+            var row = new StackPanel { Spacing = 6 };
+            Func<ChoiceOption> readOption;
+            if (option is null)
             {
-                Spacing = 6,
-                Children = { Labeled("Текст ответа", text), Labeled("Сцена перехода", target), condition.Control, remove }
-            };
-            Func<ChoiceOption> readOption = () => option with
+                row.Children.Add(new TextBlock
+                {
+                    Name = $"InvalidOption{optionIndex}",
+                    Text = "Пустой ответ. Уберите его перед запуском истории.",
+                    TextWrapping = TextWrapping.Wrap
+                });
+                readOption = () => null!;
+            }
+            else
             {
-                Text = text.Text ?? "",
-                TargetSceneId = (target.SelectedItem as SceneDocument)?.Id ?? option.TargetSceneId,
-                Condition = condition.Read()
-            };
+                var text = new TextBox { Name = $"OptionText{optionIndex}", Text = option.Text };
+                var target = SelectScene(project, option.TargetSceneId, $"OptionTarget{optionIndex}");
+                var condition = new ConditionFields(project, option.Condition, "Условие показа ответа");
+                row.Children.Add(Labeled("Текст ответа", text));
+                row.Children.Add(Labeled("Сцена перехода", target));
+                row.Children.Add(condition.Control);
+                readOption = () => option with
+                {
+                    Text = text.Text ?? "",
+                    TargetSceneId = (target.SelectedItem as SceneDocument)?.Id ?? option.TargetSceneId,
+                    Condition = condition.Read()
+                };
+            }
+
+            var remove = new Button { Name = $"RemoveOption{optionIndex}", Content = "Убрать ответ" };
             remove.Click += (_, _) =>
             {
-                options.Remove(readOption);
+                options.Remove((row, readOption));
                 rows.Children.Remove(row);
             };
-            options.Add(readOption);
+            row.Children.Add(remove);
+            options.Add((row, readOption));
             rows.Children.Add(row);
-            index++;
         }
     }
 

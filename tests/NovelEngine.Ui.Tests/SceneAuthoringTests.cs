@@ -198,6 +198,7 @@ public sealed class SceneAuthoringTests
         await model.SaveAsync();
         var scenePath = Path.Combine(directory.Root, "scenes", $"{model.Scene.Id:D}.json");
         var before = File.ReadAllBytes(scenePath);
+        var filesBefore = Directory.EnumerateFiles(directory.Root, "*", SearchOption.AllDirectories).Order().ToArray();
 
         var editor = new SceneEditorView();
         editor.Open(model);
@@ -210,7 +211,7 @@ public sealed class SceneAuthoringTests
         Assert.Equal(new VariableValue.Number(2), model.Project.Variables[variable.Id].DefaultValue);
         Assert.False(model.IsDirty);
         Assert.Equal(before, File.ReadAllBytes(scenePath));
-        Assert.False(Directory.Exists(directory.Profile));
+        Assert.Equal(filesBefore, Directory.EnumerateFiles(directory.Root, "*", SearchOption.AllDirectories).Order().ToArray());
     });
 
     [Fact]
@@ -258,6 +259,54 @@ public sealed class SceneAuthoringTests
 
         Assert.Empty(model.Project.Assets);
         Assert.False(Directory.Exists(Path.Combine(directory.Root, "assets")));
+    });
+
+    [Fact]
+    public Task DiscardRemovesPendingImportsButKeepsPublishedAndUntrackedFiles() => OnUi(async directory =>
+    {
+        var model = await SceneEditorViewModel.CreateAsync(directory.Root, "Рассвет");
+        var source = directory.WritePng();
+        var saved = await model.ImportBackgroundAsync(source);
+        await model.SaveAsync();
+        var publishedByAnotherSession = await model.ImportBackgroundAsync(source);
+        await new ProjectStore().SaveAsync(directory.Root, model.Project);
+        var pending = await model.ImportBackgroundAsync(source);
+        var untracked = Path.Combine(directory.Root, "assets", $"{Guid.NewGuid():D}.png");
+        File.Copy(source, untracked);
+        using var cancel = new CancellationTokenSource();
+        cancel.Cancel();
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(() => model.SaveAsync(cancel.Token));
+
+        await model.DiscardPendingImportsAsync();
+
+        Assert.False(File.Exists(ProjectStore.ResolveAssetPath(directory.Root, pending)));
+        Assert.True(File.Exists(ProjectStore.ResolveAssetPath(directory.Root, saved)));
+        Assert.True(File.Exists(ProjectStore.ResolveAssetPath(directory.Root, publishedByAnotherSession)));
+        Assert.True(File.Exists(untracked));
+        var reopened = await new ProjectStore().LoadAsync(directory.Root);
+        Assert.Equal(new[] { saved.Id, publishedByAnotherSession.Id }.Order(), reopened.Assets.Keys.Order());
+    });
+
+    [Fact]
+    public Task AuthorCanRemoveAnEmptyOptionFromAnExistingChoice() => OnUi(async directory =>
+    {
+        var model = await SceneEditorViewModel.CreateAsync(directory.Root, "Рассвет");
+        var answer = new ChoiceOption(Guid.NewGuid(), Guid.NewGuid(), "Уйти к морю", model.Scene.Id);
+        model.AddCommand(new ChoiceCommand(Guid.NewGuid(), [answer, null!]));
+        await model.SaveAsync();
+
+        var reopened = await SceneEditorViewModel.LoadAsync(directory.Root);
+        var editor = new SceneEditorView();
+        editor.Open(reopened);
+        Find<ListBox>(editor, "CommandList").SelectedIndex = 0;
+        Assert.Contains("Пустой ответ", Find<TextBlock>(editor, "InvalidOption1").Text);
+        Click(editor, "RemoveOption1");
+        Click(editor, "ApplyCommandButton");
+        await reopened.SaveAsync();
+
+        var saved = await new ProjectStore().LoadAsync(directory.Root);
+        var choice = Assert.IsType<ChoiceCommand>(Assert.Single(saved.Scenes[model.Scene.Id].Commands));
+        Assert.Equal(answer, Assert.Single(choice.Options));
     });
 
     [Fact]
