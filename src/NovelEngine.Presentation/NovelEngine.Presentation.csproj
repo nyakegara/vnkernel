@@ -1,0 +1,6 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <ItemGroup>
+    <PackageReference Include="Avalonia" />
+    <ProjectReference Include="../NovelEngine.Storage/NovelEngine.Storage.csproj" />
+  </ItemGroup>
+</Project>

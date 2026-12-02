@@ -1,0 +1,15 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <IsPackable>false</IsPackable>
+    <IsTestProject>true</IsTestProject>
+  </PropertyGroup>
+  <ItemGroup>
+    <PackageReference Include="Avalonia.Headless" />
+    <PackageReference Include="Microsoft.NET.Test.Sdk" />
+    <PackageReference Include="xunit" />
+    <PackageReference Include="xunit.runner.visualstudio" PrivateAssets="all" />
+    <ProjectReference Include="../../src/NovelEngine.Editor/NovelEngine.Editor.csproj" />
+    <ProjectReference Include="../../src/NovelEngine.Player/NovelEngine.Player.csproj" />
+    <Using Include="Xunit" />
+  </ItemGroup>
+</Project>

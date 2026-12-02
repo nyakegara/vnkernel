@@ -1,0 +1,12 @@
+<Window xmlns="https://github.com/avaloniaui"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:views="using:NovelEngine.Presentation"
+        x:Class="NovelEngine.Player.MainWindow"
+        Width="1024" Height="690" MinWidth="480" MinHeight="440" Title="Проигрыватель новелл">
+  <Grid Margin="16" RowDefinitions="Auto,*,Auto" RowSpacing="8">
+    <Button x:Name="OpenButton" Content="Открыть проект…" Click="ChooseProject" />
+    <views:StoryPlaybackView x:Name="Playback" Grid.Row="1" />
+    <TextBlock x:Name="ProjectStatus" Grid.Row="2" TextWrapping="Wrap"
+               Text="Выберите папку проекта новеллы." />
+  </Grid>
+</Window>

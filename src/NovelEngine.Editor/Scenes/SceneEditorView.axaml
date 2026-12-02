@@ -1,0 +1,74 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:story="using:NovelEngine.Presentation"
+             x:Class="NovelEngine.Editor.Scenes.SceneEditorView">
+  <Grid x:Name="EditorPanel" RowDefinitions="Auto,*,Auto" RowSpacing="10">
+    <StackPanel Orientation="Horizontal" Spacing="8">
+      <Button x:Name="SaveProjectButton" Content="Сохранить проект" Click="SaveProject" />
+      <Button x:Name="StartPreviewButton" Content="Начать предпросмотр" Click="StartPreview" />
+      <Button x:Name="StopPreviewButton" Content="Остановить предпросмотр" Click="StopPreview" IsEnabled="False" />
+    </StackPanel>
+
+    <TabControl x:Name="WorkTabs" Grid.Row="1">
+      <TabItem Header="Сценарий">
+        <Grid Margin="0,12,0,0" ColumnDefinitions="240,300,*" ColumnSpacing="16">
+          <ScrollViewer HorizontalScrollBarVisibility="Disabled">
+            <StackPanel Spacing="8" Margin="0,0,8,0">
+              <TextBlock Text="Сцены" FontWeight="SemiBold" />
+              <ListBox x:Name="SceneList" AutomationProperties.Name="Сцены"
+                       MinHeight="50" MaxHeight="180" SelectionChanged="ChangeScene" />
+              <TextBox x:Name="SceneName" AutomationProperties.Name="Название новой сцены" PlaceholderText="Название новой сцены" />
+              <Button Content="Добавить сцену" Click="AddScene" />
+              <Button x:Name="EntrySceneButton" Content="Сделать начальной" Click="SetEntryScene" />
+
+              <TextBlock Text="Переменные" FontWeight="SemiBold" Margin="0,8,0,0" />
+              <ListBox x:Name="VariableList" AutomationProperties.Name="Переменные" MinHeight="36" MaxHeight="120" />
+              <TextBox x:Name="VariableName" AutomationProperties.Name="Имя переменной" PlaceholderText="Имя переменной" />
+              <ComboBox x:Name="VariableKinds" AutomationProperties.Name="Тип переменной"
+                        SelectedIndex="0" HorizontalAlignment="Stretch" SelectionChanged="ChangeVariableKind">
+                <ComboBoxItem Content="Число" />
+                <ComboBoxItem Content="Флаг" />
+              </ComboBox>
+              <TextBox x:Name="NumberDefault" AutomationProperties.Name="Начальное число" Text="0" />
+              <CheckBox x:Name="FlagDefault" Content="Начальное значение — истина" IsVisible="False" />
+              <Button Content="Добавить переменную" Click="AddVariable" />
+
+              <TextBlock Text="Фоны" FontWeight="SemiBold" Margin="0,8,0,0" />
+              <ListBox x:Name="AssetList" AutomationProperties.Name="Фоны" MinHeight="36" MaxHeight="110" />
+              <Button Content="Импортировать PNG или JPEG…" Click="ImportBackground" />
+            </StackPanel>
+          </ScrollViewer>
+
+          <Grid Grid.Column="1" RowDefinitions="Auto,Auto,Auto,*,Auto" RowSpacing="8">
+            <TextBlock Text="Команды сцены" FontWeight="SemiBold" />
+            <TextBlock x:Name="CurrentSceneText" Grid.Row="1" TextWrapping="Wrap" />
+            <Grid Grid.Row="2" ColumnDefinitions="*,Auto" ColumnSpacing="8">
+              <ComboBox x:Name="CommandKinds" AutomationProperties.Name="Тип команды" HorizontalAlignment="Stretch" />
+              <Button x:Name="AddCommandButton" Grid.Column="1" Content="Добавить" Click="AddCommand" />
+            </Grid>
+            <ListBox x:Name="CommandList" Grid.Row="3" AutomationProperties.Name="Команды сцены"
+                     SelectionChanged="ChangeCommand" />
+            <StackPanel Grid.Row="4" Orientation="Horizontal" Spacing="8">
+              <Button x:Name="MoveUpButton" Content="Выше" Click="MoveUp" />
+              <Button x:Name="MoveDownButton" Content="Ниже" Click="MoveDown" />
+              <Button x:Name="RemoveCommandButton" Content="Удалить" Click="RemoveCommand" />
+            </StackPanel>
+          </Grid>
+
+          <Grid Grid.Column="2" RowDefinitions="Auto,*,Auto" RowSpacing="8">
+            <TextBlock Text="Параметры команды" FontWeight="SemiBold" />
+            <ScrollViewer Grid.Row="1" HorizontalScrollBarVisibility="Disabled">
+              <ContentControl x:Name="EditFields" HorizontalContentAlignment="Stretch" Margin="0,0,8,0" />
+            </ScrollViewer>
+            <Button x:Name="ApplyCommandButton" Grid.Row="2" Content="Применить параметры" Click="ApplyCommand" />
+          </Grid>
+        </Grid>
+      </TabItem>
+      <TabItem Header="Предпросмотр">
+        <story:StoryPlaybackView x:Name="Preview" Margin="0,12,0,0" />
+      </TabItem>
+    </TabControl>
+
+    <TextBlock x:Name="EditorStatus" Grid.Row="2" TextWrapping="Wrap" />
+  </Grid>
+</UserControl>

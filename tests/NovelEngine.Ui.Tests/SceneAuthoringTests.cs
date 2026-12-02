@@ -1,0 +1,277 @@
+using Avalonia;
+using Avalonia.Controls;
+using Avalonia.Headless;
+using Avalonia.Interactivity;
+using Avalonia.LogicalTree;
+using Avalonia.Skia;
+using Avalonia.Themes.Fluent;
+using NovelEngine.Domain;
+using NovelEngine.Editor.Scenes;
+using NovelEngine.Presentation;
+using NovelEngine.Runtime;
+using NovelEngine.Storage;
+using PlayerWindow = NovelEngine.Player.MainWindow;
+
+namespace NovelEngine.Ui.Tests;
+
+public sealed class SceneAuthoringTests
+{
+    [Fact]
+    public Task AuthorCanCreateChoiceWithoutCode() => OnUi(async directory =>
+    {
+        var model = await SceneEditorViewModel.CreateAsync(directory.Root, "Рассвет");
+        var shore = model.AddScene("Берег");
+        var town = model.AddScene("Город");
+        model.Open(model.Project, model.Project.Manifest.EntrySceneId);
+
+        var editor = new SceneEditorView();
+        editor.Open(model);
+        var kinds = Find<ComboBox>(editor, "CommandKinds");
+        kinds.SelectedItem = Assert.Single(kinds.Items.OfType<CommandKind>(), kind => kind == CommandKind.Choice);
+        Click(editor, "AddCommandButton");
+        for (var i = 0; i < 2; i++)
+        {
+            Click(editor, "AddOptionButton");
+        }
+
+        Find<TextBox>(editor, "OptionText0").Text = "Уйти к морю";
+        Find<TextBox>(editor, "OptionText1").Text = "Остаться в городе";
+        ChooseScene(editor, "OptionTarget0", shore.Id);
+        ChooseScene(editor, "OptionTarget1", town.Id);
+        Click(editor, "ApplyCommandButton");
+        await model.SaveAsync();
+
+        var choice = Assert.IsType<ChoiceCommand>(Assert.Single(model.Scene.Commands));
+        var reopened = await new ProjectStore().LoadAsync(directory.Root);
+        var saved = Assert.IsType<ChoiceCommand>(Assert.Single(reopened.Scenes[model.Scene.Id].Commands));
+        Assert.Equal(choice.Id, saved.Id);
+        Assert.Equal(choice.Options.ToArray(), saved.Options.ToArray());
+        Assert.Collection(saved.Options,
+            option =>
+            {
+                Assert.Equal("Уйти к морю", option.Text);
+                Assert.Equal(shore.Id, option.TargetSceneId);
+            },
+            option =>
+            {
+                Assert.Equal("Остаться в городе", option.Text);
+                Assert.Equal(town.Id, option.TargetSceneId);
+            });
+        Assert.NotEqual(saved.Options[0].TextId, saved.Options[1].TextId);
+        Assert.All(saved.Options, option => Assert.NotEqual(Guid.Empty, option.TextId));
+    });
+
+    [Fact]
+    public Task EditorAndPlayerRenderSameSnapshot() => OnUi(async directory =>
+    {
+        var model = await SceneEditorViewModel.CreateAsync(directory.Root, "Рассвет");
+        var target = model.AddScene("Берег");
+        var say = new SayCommand(Guid.NewGuid(), Guid.NewGuid(), "Я вижу берег.");
+        var option = new ChoiceOption(Guid.NewGuid(), Guid.NewGuid(), "Идти к морю", target.Id);
+        var asset = await model.ImportBackgroundAsync(directory.WritePng());
+        model.Open(model.Project, model.Project.Manifest.EntrySceneId);
+        model.AddCommand(new SetBackgroundCommand(Guid.NewGuid(), asset.Id));
+        model.AddCommand(say);
+        model.AddCommand(new ChoiceCommand(Guid.NewGuid(), [option]));
+        await model.SaveAsync();
+
+        var editor = new SceneEditorView();
+        editor.Open(model);
+        Click(editor, "StartPreviewButton");
+        var player = new PlayerWindow();
+        await player.OpenProjectAsync(directory.Root, directory.Profile);
+
+        try
+        {
+            var editorStory = Find<StoryView>(Find<StoryPlaybackView>(editor, "Preview"), "Story");
+            var playerStory = Find<StoryView>(Find<StoryPlaybackView>(player, "Playback"), "Story");
+            foreach (var story in new[] { editorStory, playerStory })
+            {
+                Assert.Equal("Я вижу берег.", Find<TextBlock>(story, "DialogueText").Text);
+                Assert.NotNull(Find<Image>(story, "BackgroundImage").Source);
+                Assert.Empty(story.Diagnostics);
+                Click(story, "AdvanceButton");
+                var button = Assert.IsType<Button>(Assert.Single(Find<StackPanel>(story, "OptionsPanel").Children));
+                Assert.Equal("Идти к морю", Assert.IsType<TextBlock>(button.Content).Text);
+                button.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+                Assert.Equal("История окончена.", Find<TextBlock>(story, "StatusText").Text);
+            }
+        }
+        finally
+        {
+            player.Close();
+        }
+    });
+
+    [Fact]
+    public Task MissingAssetShowsDiagnosticNotCrash() => OnUi(async directory =>
+    {
+        var model = await SceneEditorViewModel.CreateAsync(directory.Root, "Рассвет");
+        var asset = await model.ImportBackgroundAsync(directory.WritePng());
+        model.AddCommand(new SetBackgroundCommand(Guid.NewGuid(), asset.Id));
+        model.AddCommand(new SayCommand(Guid.NewGuid(), Guid.NewGuid(), "Текст остаётся видимым."));
+        File.Delete(ProjectStore.ResolveAssetPath(directory.Root, asset));
+
+        var story = new StoryView();
+        story.ShowSnapshot(model.StartPreview().Snapshot, directory.Root, model.Project.Assets);
+
+        Assert.Equal("missing-background-file", Assert.Single(story.Diagnostics).Code);
+        Assert.Contains("Фон", Find<TextBlock>(story, "DiagnosticsText").Text);
+        Assert.Equal("Текст остаётся видимым.", Find<TextBlock>(story, "DialogueText").Text);
+        Assert.Null(Find<Image>(story, "BackgroundImage").Source);
+    });
+
+    [Fact]
+    public Task PreviewDoesNotModifyProject() => OnUi(async directory =>
+    {
+        var model = await SceneEditorViewModel.CreateAsync(directory.Root, "Рассвет");
+        var variable = model.AddVariable("Баллы", new VariableValue.Number(2));
+        model.AddCommand(new AddNumberCommand(Guid.NewGuid(), variable.Id, 3));
+        model.AddCommand(new SayCommand(Guid.NewGuid(), Guid.NewGuid(), "Начало"));
+        await model.SaveAsync();
+        var scenePath = Path.Combine(directory.Root, "scenes", $"{model.Scene.Id:D}.json");
+        var before = File.ReadAllBytes(scenePath);
+
+        var editor = new SceneEditorView();
+        editor.Open(model);
+        Click(editor, "StartPreviewButton");
+        var preview = Find<StoryPlaybackView>(editor, "Preview");
+        Assert.Equal(new VariableValue.Number(5), preview.Playback!.Snapshot.Variables[variable.Id]);
+        Click(editor, "StopPreviewButton");
+
+        Assert.Null(preview.Playback);
+        Assert.Equal(new VariableValue.Number(2), model.Project.Variables[variable.Id].DefaultValue);
+        Assert.False(model.IsDirty);
+        Assert.Equal(before, File.ReadAllBytes(scenePath));
+        Assert.False(Directory.Exists(directory.Profile));
+    });
+
+    [Fact]
+    public Task ManualSaveResumesAfterClosingAndReopeningThePlayer() => OnUi(async directory =>
+    {
+        var model = await SceneEditorViewModel.CreateAsync(directory.Root, "Рассвет");
+        model.AddCommand(new SayCommand(Guid.NewGuid(), Guid.NewGuid(), "Начало"));
+        model.AddCommand(new SayCommand(Guid.NewGuid(), Guid.NewGuid(), "Место сохранения"));
+        model.AddCommand(new SayCommand(Guid.NewGuid(), Guid.NewGuid(), "После загрузки"));
+        await model.SaveAsync();
+
+        var first = new PlayerWindow();
+        await first.OpenProjectAsync(directory.Root, directory.Profile);
+        var firstPlayback = Find<StoryPlaybackView>(first, "Playback");
+        firstPlayback.Playback!.Advance();
+        await firstPlayback.Playback.SaveAsync();
+        first.Close();
+
+        var reopened = new PlayerWindow();
+        await reopened.OpenProjectAsync(directory.Root, directory.Profile);
+        var playback = Find<StoryPlaybackView>(reopened, "Playback");
+        try
+        {
+            var story = Find<StoryView>(playback, "Story");
+            Assert.Equal("Начало", Find<TextBlock>(story, "DialogueText").Text);
+            await playback.Playback!.LoadAsync();
+            Assert.Equal("Место сохранения", Find<TextBlock>(story, "DialogueText").Text);
+            Click(story, "AdvanceButton");
+            Assert.Equal("После загрузки", Find<TextBlock>(story, "DialogueText").Text);
+        }
+        finally
+        {
+            reopened.Close();
+        }
+    });
+
+    [Fact]
+    public Task ImportRejectsAFileRenamedToPngWithoutAddingItToTheCatalog() => OnUi(async directory =>
+    {
+        var model = await SceneEditorViewModel.CreateAsync(directory.Root, "Рассвет");
+        var source = Path.Combine(directory.Path, "испорченный.png");
+        await File.WriteAllTextAsync(source, "Это не изображение.");
+
+        await Assert.ThrowsAsync<InvalidDataException>(() => model.ImportBackgroundAsync(source));
+
+        Assert.Empty(model.Project.Assets);
+        Assert.False(Directory.Exists(Path.Combine(directory.Root, "assets")));
+    });
+
+    [Fact]
+    public Task EditingAndMovingCommandsPreserveTheirIdsAndConditions() => OnUi(async directory =>
+    {
+        var model = await SceneEditorViewModel.CreateAsync(directory.Root, "Рассвет");
+        var flag = model.AddVariable("Готово", new VariableValue.Flag(false));
+        var condition = new CompareCondition(flag.Id, ComparisonOperator.Equal, new VariableValue.Flag(true));
+        var say = new SayCommand(Guid.NewGuid(), Guid.NewGuid(), "До правки", condition);
+        var end = new EndCommand(Guid.NewGuid());
+        model.AddCommand(say);
+        model.AddCommand(end);
+
+        var editor = new SceneEditorView();
+        editor.Open(model);
+        Find<ListBox>(editor, "CommandList").SelectedIndex = 0;
+        Find<TextBox>(editor, "CommandText").Text = "После правки";
+        Click(editor, "MoveDownButton");
+        await model.SaveAsync();
+
+        var saved = await new ProjectStore().LoadAsync(directory.Root);
+        Assert.Collection(saved.Scenes[model.Scene.Id].Commands,
+            command => Assert.Equal(end, command),
+            command => Assert.Equal(say with { Text = "После правки" }, command));
+    });
+
+    private static void ChooseScene(Control control, string name, Guid id)
+    {
+        var combo = Find<ComboBox>(control, name);
+        combo.SelectedItem = Assert.Single(combo.Items.OfType<SceneDocument>(), item => item.Id == id);
+    }
+
+    private static T Find<T>(Control control, string name) where T : Control
+    {
+        return control.FindControl<T>(name)
+            ?? Assert.IsType<T>(control.GetLogicalDescendants().Single(child => child is Control { Name: var childName } && childName == name));
+    }
+
+    private static void Click(Control control, string name) =>
+        Find<Button>(control, name).RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+
+    private static async Task OnUi(Func<TestDirectory, Task> run)
+    {
+        using var directory = new TestDirectory();
+        await using var session = HeadlessUnitTestSession.StartNew(typeof(TestApplication));
+        await session.Dispatch(async () =>
+        {
+            await run(directory);
+            return true;
+        }, CancellationToken.None);
+    }
+
+    public sealed class TestApplication : Application
+    {
+        public static AppBuilder BuildAvaloniaApp() => AppBuilder.Configure<TestApplication>()
+            .UseSkia()
+            .UseHeadless(new AvaloniaHeadlessPlatformOptions { UseHeadlessDrawing = false });
+
+        public override void Initialize() => Styles.Add(new FluentTheme());
+    }
+
+    private sealed class TestDirectory : IDisposable
+    {
+        public string Path { get; } = System.IO.Path.Combine(System.IO.Path.GetTempPath(), $"novel-ui-{Guid.NewGuid():N}");
+        public string Root => System.IO.Path.Combine(Path, "Проект");
+        public string Profile => System.IO.Path.Combine(Path, "Профиль");
+
+        public string WritePng()
+        {
+            var path = System.IO.Path.Combine(Path, "Берег.png");
+            File.WriteAllBytes(path, Convert.FromBase64String(
+                "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAAAXNSR0IArs4c6QAAAARnQU1BAACxjwv8YQUAAAAJcEhZcwAADsMAAA7DAcdvqGQAAAANSURBVBhXY0iZ+vY/AAYtAuY09dZ/AAAAAElFTkSuQmCC"));
+            return path;
+        }
+
+        public void Dispose()
+        {
+            if (Directory.Exists(Path))
+            {
+                Directory.Delete(Path, recursive: true);
+            }
+        }
+    }
+}
