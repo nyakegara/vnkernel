@@ -1,0 +1,80 @@
+<Window xmlns="https://github.com/avaloniaui"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        x:Class="NovelEngine.Editor.Collaboration.ChangesWindow"
+        Width="1030" Height="740" MinWidth="780" MinHeight="570"
+        WindowStartupLocation="CenterOwner" Title="Совместная работа">
+  <Grid Margin="18" RowDefinitions="Auto,*,Auto" RowSpacing="12">
+    <Grid ColumnDefinitions="*,Auto" ColumnSpacing="10">
+      <StackPanel Spacing="6">
+        <TextBlock Text="Совместная работа" FontSize="22" FontWeight="SemiBold" />
+        <TextBlock x:Name="AccountStatus" TextWrapping="Wrap" />
+      </StackPanel>
+      <Button x:Name="SignInButton" Grid.Column="1" Content="Войти в GitHub…" Click="SignIn" />
+    </Grid>
+    <TabControl x:Name="Sections" Grid.Row="1">
+      <TabItem Header="Моя работа">
+        <ScrollViewer>
+          <StackPanel Spacing="12" Margin="4,12,12,4" MaxWidth="670" HorizontalAlignment="Left">
+            <StackPanel Orientation="Horizontal" Spacing="8">
+              <Button Content="Обновить состояние" Click="RefreshStatus" />
+              <Button Content="Сохранить проект" Click="SaveProject" />
+            </StackPanel>
+            <TextBlock x:Name="GitStatus" TextWrapping="Wrap" />
+            <TextBox x:Name="ChangeTitle" PlaceholderText="Название изменения" AutomationProperties.Name="Название изменения" />
+            <Button Content="Создать ветку изменений" Click="BeginChange" />
+            <TextBox x:Name="CommitMessage" PlaceholderText="Описание коммита" AutomationProperties.Name="Описание коммита" />
+            <StackPanel Orientation="Horizontal" Spacing="8">
+              <Button Content="Создать коммит" Click="Commit" />
+              <Button x:Name="PushButton" Content="Отправить ветку" Click="Push" />
+            </StackPanel>
+            <Separator />
+            <TextBox x:Name="RequestTitle" PlaceholderText="Заголовок запроса на слияние" AutomationProperties.Name="Заголовок запроса на слияние" />
+            <TextBox x:Name="RequestBody" PlaceholderText="Описание запроса" AutomationProperties.Name="Описание запроса"
+                     AcceptsReturn="True" TextWrapping="Wrap" MinHeight="60" />
+            <Button x:Name="CreateRequestButton" Content="Создать запрос на слияние" Click="CreateRequest" />
+          </StackPanel>
+        </ScrollViewer>
+      </TabItem>
+      <TabItem Header="Запросы на слияние">
+        <Grid Margin="4,12,4,0" ColumnDefinitions="260,*" ColumnSpacing="16">
+          <Grid RowDefinitions="Auto,*,Auto" RowSpacing="8">
+            <Button x:Name="RefreshRequestsButton" Content="Обновить список" Click="RefreshRequests" />
+            <ListBox x:Name="Requests" Grid.Row="1" AutomationProperties.Name="Открытые запросы на слияние" />
+            <Button x:Name="OpenRequestButton" Grid.Row="2" Content="Открыть выбранный запрос" Click="OpenRequest" />
+          </Grid>
+          <Grid Grid.Column="1" RowDefinitions="Auto,*,Auto" RowSpacing="8">
+            <StackPanel x:Name="ReviewHeader" Spacing="6" IsVisible="False">
+              <TextBlock x:Name="ReviewTitle" FontSize="17" FontWeight="SemiBold" TextWrapping="Wrap" />
+              <TextBlock x:Name="ReviewCommit" TextWrapping="Wrap" />
+              <TextBlock x:Name="ReviewMergeStatus" TextWrapping="Wrap" />
+            </StackPanel>
+            <TabControl x:Name="ReviewSections" Grid.Row="1" IsVisible="False">
+              <TabItem Header="Изменения">
+                <ListBox x:Name="Diff" AutomationProperties.Name="Изменения сцен, команд и текстов" />
+              </TabItem>
+              <TabItem Header="Комментарии">
+                <Grid RowDefinitions="*,Auto,Auto" RowSpacing="8">
+                  <ListBox x:Name="Comments" AutomationProperties.Name="Комментарии к запросу" />
+                  <TextBox x:Name="CommentBody" Grid.Row="1" AcceptsReturn="True" TextWrapping="Wrap"
+                           MinHeight="52" PlaceholderText="Комментарий" AutomationProperties.Name="Комментарий" />
+                  <StackPanel Grid.Row="2" Orientation="Horizontal" Spacing="8">
+                    <Button Content="Отправить комментарий" Click="AddComment" />
+                    <Button Content="Обновить комментарии" Click="RefreshComments" />
+                  </StackPanel>
+                </Grid>
+              </TabItem>
+            </TabControl>
+            <WrapPanel x:Name="ReviewActions" Grid.Row="2" IsVisible="False">
+              <Button Content="Запустить предпросмотр…" Click="Preview" Margin="0,0,8,0" />
+              <Button x:Name="AcceptButton" Content="Принять и объединить" Click="Accept" />
+            </WrapPanel>
+          </Grid>
+        </Grid>
+      </TabItem>
+    </TabControl>
+    <Grid Grid.Row="2" ColumnDefinitions="*,Auto" ColumnSpacing="10">
+      <TextBlock x:Name="Status" TextWrapping="Wrap" />
+      <Button x:Name="CancelOperationButton" Grid.Column="1" IsVisible="False" Content="Отменить операцию" Click="CancelOperation" />
+    </Grid>
+  </Grid>
+</Window>

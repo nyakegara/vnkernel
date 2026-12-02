@@ -97,6 +97,10 @@ public sealed partial class StoryView : UserControl
             }
 
             using var file = File.OpenRead(ProjectStore.ResolveAssetPath(root, asset));
+            if (AssetFileContent.IsLfsPointer(file))
+            {
+                return Report("lfs-background-unavailable", "Изображение Git LFS недоступно в этой копии проекта.");
+            }
             background = ImageAssetFiles.Read(file, Path.GetExtension(asset.RelativePath));
             BackgroundImage.Source = background;
             displayedAsset = key;

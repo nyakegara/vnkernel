@@ -256,6 +256,12 @@
           "xunit.extensibility.core": "[2.9.3]"
         }
       },
+      "novelengine.collaboration": {
+        "type": "Project",
+        "dependencies": {
+          "NovelEngine.Storage": "[1.0.0, )"
+        }
+      },
       "novelengine.domain": {
         "type": "Project"
       },
@@ -264,7 +270,15 @@
         "dependencies": {
           "Avalonia.Desktop": "[12.2.0, )",
           "Avalonia.Themes.Fluent": "[12.2.0, )",
+          "NovelEngine.Collaboration": "[1.0.0, )",
+          "NovelEngine.Packaging": "[1.0.0, )",
           "NovelEngine.Presentation": "[1.0.0, )"
+        }
+      },
+      "novelengine.packaging": {
+        "type": "Project",
+        "dependencies": {
+          "NovelEngine.Storage": "[1.0.0, )"
         }
       },
       "novelengine.player": {

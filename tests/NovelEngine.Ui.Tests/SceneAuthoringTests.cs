@@ -67,6 +67,27 @@ public sealed class SceneAuthoringTests
     });
 
     [Fact]
+    public Task LfsPointerIsNotPassedToImageDecoder() => OnUi(async directory =>
+    {
+        var model = await SceneEditorViewModel.CreateAsync(directory.Root, "Рассвет");
+        var asset = await model.ImportBackgroundAsync(directory.WritePng());
+        model.AddCommand(new SetBackgroundCommand(Guid.NewGuid(), asset.Id));
+        model.AddCommand(new SayCommand(Guid.NewGuid(), Guid.NewGuid(), "Утро."));
+        await model.SaveAsync();
+        await File.WriteAllTextAsync(ProjectStore.ResolveAssetPath(directory.Root, asset),
+            "version https://git-lfs.github.com/spec/v1\noid sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\nsize 100\n");
+
+        var playback = new StoryPlaybackView();
+        playback.ShowPlayback(new StoryPlayback(model.Project, directory.Root), enableSaveSlots: false);
+        var story = Find<StoryView>(playback, "Story");
+        Assert.Equal("lfs-background-unavailable", Assert.Single(story.Diagnostics).Code);
+        Assert.Null(Find<Image>(story, "BackgroundImage").Source);
+        Assert.Equal("Утро.", Find<TextBlock>(story, "DialogueText").Text);
+        Assert.False(Find<Button>(playback, "SaveButton").IsVisible);
+        Assert.False(Find<Button>(playback, "LoadButton").IsVisible);
+    });
+
+    [Fact]
     public Task EditorAndPlayerRenderSameSnapshot() => OnUi(async directory =>
     {
         var model = await SceneEditorViewModel.CreateAsync(directory.Root, "Рассвет");

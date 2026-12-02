@@ -1,5 +1,6 @@
 <Project Sdk="Microsoft.NET.Sdk">
   <ItemGroup>
     <InternalsVisibleTo Include="NovelEngine.Collaboration.Tests" />
+    <ProjectReference Include="../NovelEngine.Storage/NovelEngine.Storage.csproj" />
   </ItemGroup>
 </Project>

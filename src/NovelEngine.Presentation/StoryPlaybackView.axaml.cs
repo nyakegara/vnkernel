@@ -17,7 +17,7 @@ public sealed partial class StoryPlaybackView : UserControl
 
     public StoryPlayback? Playback { get; private set; }
 
-    public void ShowPlayback(StoryPlayback? playback)
+    public void ShowPlayback(StoryPlayback? playback, bool enableSaveSlots = true)
     {
         if (Playback is not null)
         {
@@ -25,6 +25,8 @@ public sealed partial class StoryPlaybackView : UserControl
         }
 
         Playback = playback;
+        SaveButton.IsVisible = enableSaveSlots;
+        LoadButton.IsVisible = enableSaveSlots;
         if (playback is not null)
         {
             playback.SnapshotChanged += Refresh;

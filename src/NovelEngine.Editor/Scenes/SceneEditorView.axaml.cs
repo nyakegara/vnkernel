@@ -275,19 +275,20 @@ public sealed partial class SceneEditorView : UserControl
         }
     }
 
-    private async void SaveProject(object? sender, RoutedEventArgs args)
+    private async void SaveProject(object? sender, RoutedEventArgs args) =>
+        await RunFileOperationAsync(async () => { await SaveCurrentAsync(); });
+
+    internal async Task<bool> SaveCurrentAsync()
     {
         if (model is not { } document || !TryApplyFields())
         {
-            return;
+            return false;
         }
 
-        await RunFileOperationAsync(async () =>
-        {
-            await document.SaveAsync();
-            RefreshCommands(commandIndex);
-            EditorStatus.Text = "Проект сохранён.";
-        });
+        await document.SaveAsync();
+        RefreshCommands(commandIndex);
+        EditorStatus.Text = "Проект сохранён.";
+        return true;
     }
 
     private async void ImportBackground(object? sender, RoutedEventArgs args)

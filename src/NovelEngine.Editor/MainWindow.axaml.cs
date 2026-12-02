@@ -2,6 +2,7 @@ using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Interactivity;
 using Avalonia.Platform.Storage;
+using NovelEngine.Editor.Collaboration;
 using NovelEngine.Editor.Scenes;
 
 namespace NovelEngine.Editor;
@@ -9,6 +10,7 @@ namespace NovelEngine.Editor;
 public sealed partial class MainWindow : Window
 {
     private bool projectOperation;
+    private SceneEditorViewModel? currentDocument;
     private bool closingConfirmed;
     private bool closingPrompt;
 
@@ -74,6 +76,9 @@ public sealed partial class MainWindow : Window
             }
 
             Editor.Open(document);
+            currentDocument = document;
+            ChangesButton.IsEnabled = OperatingSystem.IsWindows();
+            BuildGameButton.IsEnabled = true;
             Editor.IsVisible = true;
             ProjectTitle.Text = document.Project.Manifest.Title;
             Title = $"{document.Project.Manifest.Title} — редактор новелл";
@@ -90,6 +95,28 @@ public sealed partial class MainWindow : Window
             ProjectButtons.IsEnabled = true;
             Editor.IsEnabled = true;
         }
+    }
+
+    private async void OpenChanges(object? sender, RoutedEventArgs args)
+    {
+        if (!OperatingSystem.IsWindows() || currentDocument is not { } document || projectOperation || Editor.IsBusy)
+            return;
+
+        await new ChangesWindow(document, Editor.SaveCurrentAsync, Editor.HasUnsavedChanges).ShowDialog(this);
+    }
+
+    private async void OpenBuildGame(object? sender, RoutedEventArgs args)
+    {
+        if (currentDocument is not { } document || projectOperation || Editor.IsBusy)
+            return;
+
+        if (Editor.HasUnsavedChanges())
+        {
+            ProjectStatus.Text = "Сохраните проект перед сборкой игры.";
+            return;
+        }
+
+        await new Packaging.BuildGameWindow(document.Project, document.Root).ShowDialog(this);
     }
 
     private async Task<string?> ChooseFolderAsync(string title)

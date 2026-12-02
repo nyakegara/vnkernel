@@ -46,6 +46,7 @@ public enum GitHubError
     NotFound,
     ValidationFailed,
     HeadChanged,
+    BaseChanged,
     MergeUnavailable,
     InvalidResponse,
     UnexpectedStatus
@@ -75,6 +76,7 @@ public sealed class GitHubException(
         GitHubError.NotFound => "Ресурс GitHub отсутствует или недоступен",
         GitHubError.ValidationFailed => "GitHub отклонил параметры запроса",
         GitHubError.HeadChanged => "Ветка запроса на слияние изменилась. Откройте её для повторного просмотра",
+        GitHubError.BaseChanged => "Целевая ветка изменилась. Сравните изменения заново",
         GitHubError.MergeUnavailable => "GitHub сейчас не может объединить этот запрос",
         GitHubError.InvalidResponse => "GitHub вернул некорректный ответ",
         _ => "GitHub не смог выполнить запрос"

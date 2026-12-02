@@ -5,6 +5,12 @@
   <ItemGroup>
     <PackageReference Include="Avalonia.Desktop" />
     <PackageReference Include="Avalonia.Themes.Fluent" />
+    <ProjectReference Include="../NovelEngine.Collaboration/NovelEngine.Collaboration.csproj" />
+    <ProjectReference Include="../NovelEngine.Packaging/NovelEngine.Packaging.csproj" />
     <ProjectReference Include="../NovelEngine.Presentation/NovelEngine.Presentation.csproj" />
   </ItemGroup>
+  <ItemGroup Condition="'$(NovelEngineGitHubClientId)' != ''">
+    <AssemblyMetadata Include="NovelEngineGitHubClientId" Value="$(NovelEngineGitHubClientId)" />
+  </ItemGroup>
+  <Import Project="../NovelEngine.Packaging/PlayerTemplate.targets" />
 </Project>
