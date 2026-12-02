@@ -1,16 +1,23 @@
 <Solution>
   <Folder Name="/src/">
+    <Project Path="src/NovelEngine.Collaboration/NovelEngine.Collaboration.csproj" />
     <Project Path="src/NovelEngine.Domain/NovelEngine.Domain.csproj" />
     <Project Path="src/NovelEngine.Runtime/NovelEngine.Runtime.csproj" />
     <Project Path="src/NovelEngine.Storage/NovelEngine.Storage.csproj" />
     <Project Path="src/NovelEngine.Presentation/NovelEngine.Presentation.csproj" />
     <Project Path="src/NovelEngine.Editor/NovelEngine.Editor.csproj" />
+    <Project Path="src/NovelEngine.Packaging/NovelEngine.Packaging.csproj" />
     <Project Path="src/NovelEngine.Player/NovelEngine.Player.csproj" />
   </Folder>
   <Folder Name="/tests/">
+    <Project Path="tests/NovelEngine.Collaboration.Tests/NovelEngine.Collaboration.Tests.csproj" />
     <Project Path="tests/NovelEngine.Domain.Tests/NovelEngine.Domain.Tests.csproj" />
+    <Project Path="tests/NovelEngine.Packaging.Tests/NovelEngine.Packaging.Tests.csproj" />
     <Project Path="tests/NovelEngine.Runtime.Tests/NovelEngine.Runtime.Tests.csproj" />
     <Project Path="tests/NovelEngine.Storage.Tests/NovelEngine.Storage.Tests.csproj" />
     <Project Path="tests/NovelEngine.Ui.Tests/NovelEngine.Ui.Tests.csproj" />
+  </Folder>
+  <Folder Name="/tests/NovelEngine.Packaging.Tests/">
+    <Project Path="tests/NovelEngine.Packaging.Tests/FakeIscc/FakeIscc.csproj" />
   </Folder>
 </Solution>
