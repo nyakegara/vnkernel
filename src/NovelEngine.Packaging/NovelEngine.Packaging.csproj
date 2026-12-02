@@ -1,0 +1,6 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <ItemGroup>
+    <EmbeddedResource Include="Templates/Game.iss" LogicalName="NovelEngine.Packaging.Game.iss" />
+    <ProjectReference Include="../NovelEngine.Storage/NovelEngine.Storage.csproj" />
+  </ItemGroup>
+</Project>

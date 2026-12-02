@@ -1,0 +1,40 @@
+<Window xmlns="https://github.com/avaloniaui"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        x:Class="NovelEngine.Editor.Packaging.BuildGameWindow"
+        Width="620" Height="560" MinWidth="460" MinHeight="480"
+        Title="Сборка установщика Windows" WindowStartupLocation="CenterOwner">
+  <Grid Margin="20" RowDefinitions="Auto,*,Auto,Auto" RowSpacing="12">
+    <Grid x:Name="Fields" ColumnDefinitions="Auto,*,Auto"
+          RowDefinitions="Auto,Auto,Auto,Auto,Auto,Auto" ColumnSpacing="10" RowSpacing="8">
+      <TextBlock Text="Название игры" VerticalAlignment="Center" />
+      <TextBox x:Name="GameName" Grid.Column="1" Grid.ColumnSpan="2" AutomationProperties.Name="Название игры" />
+      <TextBlock Grid.Row="1" Text="Автор" VerticalAlignment="Center" />
+      <TextBox x:Name="Author" Grid.Row="1" Grid.Column="1" Grid.ColumnSpan="2" AutomationProperties.Name="Автор" />
+      <TextBlock Grid.Row="2" Text="Версия" VerticalAlignment="Center" />
+      <TextBox x:Name="VersionField" Grid.Row="2" Grid.Column="1" Grid.ColumnSpan="2" AutomationProperties.Name="Версия" />
+      <TextBlock Grid.Row="3" Text="Папка результата" VerticalAlignment="Center" />
+      <TextBox x:Name="OutputPath" Grid.Row="3" Grid.Column="1" AutomationProperties.Name="Папка результата" />
+      <Button Grid.Row="3" Grid.Column="2" Content="Выбрать…" Click="ChooseOutput"
+              AutomationProperties.Name="Выбрать папку результата" />
+      <TextBlock Grid.Row="4" Text="Компилятор Inno Setup" VerticalAlignment="Center" />
+      <TextBox x:Name="CompilerPath" Grid.Row="4" Grid.Column="1" PlaceholderText="Путь к доверенному ISCC.exe"
+               AutomationProperties.Name="Путь к доверенному ISCC.exe" />
+      <Button Grid.Row="4" Grid.Column="2" Content="Выбрать…" Click="ChooseCompiler"
+              AutomationProperties.Name="Выбрать путь к доверенному ISCC.exe" />
+      <TextBlock Grid.Row="5" Text="Значок установщика" VerticalAlignment="Center" />
+      <TextBox x:Name="IconPath" Grid.Row="5" Grid.Column="1" PlaceholderText="Файл ICO (необязательно)"
+               AutomationProperties.Name="Значок установщика" />
+      <Button Grid.Row="5" Grid.Column="2" Content="Выбрать…" Click="ChooseIcon"
+              AutomationProperties.Name="Выбрать значок установщика" />
+    </Grid>
+    <ScrollViewer Grid.Row="1" HorizontalScrollBarVisibility="Disabled">
+      <SelectableTextBlock x:Name="BuildStatus" TextWrapping="Wrap" AutomationProperties.LiveSetting="Polite" />
+    </ScrollViewer>
+    <ProgressBar x:Name="BuildProgress" Grid.Row="2" IsIndeterminate="True" IsVisible="False"
+                 AutomationProperties.Name="Выполняется сборка" />
+    <StackPanel Grid.Row="3" Orientation="Horizontal" HorizontalAlignment="Right" Spacing="8">
+      <Button x:Name="CloseButton" Content="Закрыть" Click="CloseOrCancel" />
+      <Button x:Name="BuildButton" Content="Собрать установщик" Click="Build" />
+    </StackPanel>
+  </Grid>
+</Window>

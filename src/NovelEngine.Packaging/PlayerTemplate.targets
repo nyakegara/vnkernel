@@ -1,0 +1,25 @@
+<Project>
+  <PropertyGroup>
+    <_NovelEngineRepository>$([System.IO.Path]::GetFullPath('$(MSBuildThisFileDirectory)../..'))</_NovelEngineRepository>
+    <_NovelEngineTemplate>$(_NovelEngineRepository)/artifacts/PlayerTemplate</_NovelEngineTemplate>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <Content Include="$(_NovelEngineTemplate)/**/*" LinkBase="PlayerTemplate"
+             CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="Never" />
+  </ItemGroup>
+
+  <Target Name="PublishNovelEnginePlayerTemplate" AfterTargets="ComputeFilesToPublish"
+          Condition="$([MSBuild]::IsOSPlatform('Windows'))">
+    <Exec Command="&quot;$(SystemRoot)\System32\WindowsPowerShell\v1.0\powershell.exe&quot; -NoProfile -ExecutionPolicy RemoteSigned -File &quot;$(_NovelEngineRepository)/tools/Build-PlayerTemplate.ps1&quot;"
+          WorkingDirectory="$(_NovelEngineRepository)" />
+    <ItemGroup>
+      <_NovelEnginePublishedPlayer Include="$(_NovelEngineTemplate)/**/*" />
+      <ResolvedFileToPublish Include="@(_NovelEnginePublishedPlayer)">
+        <RelativePath>PlayerTemplate/%(RecursiveDir)%(Filename)%(Extension)</RelativePath>
+        <CopyToPublishDirectory>Always</CopyToPublishDirectory>
+        <ExcludeFromSingleFile>true</ExcludeFromSingleFile>
+      </ResolvedFileToPublish>
+    </ItemGroup>
+  </Target>
+</Project>
