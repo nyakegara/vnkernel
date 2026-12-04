@@ -1,0 +1,19 @@
+name: Windows test release
+on:
+  push:
+    tags: ['test-*']
+permissions:
+  contents: write
+jobs:
+  package:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with:
+          global-json-file: global.json
+      - run: dotnet test NovelEngine.slnx -c Release
+      - run: ./tools/Build-TestBundle.ps1
+      - run: gh release create "${{ github.ref_name }}" artifacts/NovelEngine-Windows-x64.zip --verify-tag --prerelease --title "NovelEngine · тестовая сборка" --notes "Распакуйте архив целиком. Запустите NovelEngine.Editor.exe и откройте папку «Учебная новелла». Инструкция — в ПЕРВЫЕ-ШАГИ.md."
+        env:
+          GH_TOKEN: ${{ github.token }}
