@@ -2,11 +2,10 @@
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
              x:Class="NovelEngine.Presentation.StoryView">
   <UserControl.Resources>
-    <ControlTheme x:Key="StoryToolbarButton" TargetType="Button">
+    <SolidColorBrush x:Key="StoryToolbarInk" Color="#FFF9ED" />
+    <ControlTheme x:Key="StoryActionButton" TargetType="Button">
       <Setter Property="Background" Value="Transparent" />
       <Setter Property="Foreground" Value="{DynamicResource StoryTextBrush}" />
-      <Setter Property="FontSize" Value="13" />
-      <Setter Property="Padding" Value="7,4" />
       <Setter Property="Template">
         <ControlTemplate>
           <ContentPresenter x:Name="PART_ContentPresenter"
@@ -14,21 +13,25 @@
                             Padding="{TemplateBinding Padding}" Background="{TemplateBinding Background}"
                             Foreground="{TemplateBinding Foreground}" BorderBrush="{TemplateBinding BorderBrush}"
                             BorderThickness="{TemplateBinding BorderThickness}"
-                            CornerRadius="3" VerticalContentAlignment="Center" />
+                            CornerRadius="2" VerticalContentAlignment="Center" />
         </ControlTemplate>
       </Setter>
-      <Style Selector="^:pointerover /template/ ContentPresenter, ^:focus-visible /template/ ContentPresenter">
-        <Setter Property="Background" Value="{DynamicResource StoryHoverBrush}" />
-      </Style>
-      <Style Selector="^:pressed /template/ ContentPresenter">
-        <Setter Property="Background" Value="{DynamicResource StoryPressedBrush}" />
-      </Style>
       <Style Selector="^:disabled">
         <Setter Property="Opacity" Value="0.62" />
       </Style>
     </ControlTheme>
-    <ControlTheme x:Key="StoryChoiceButton" TargetType="Button" BasedOn="{StaticResource StoryToolbarButton}">
-      <Setter Property="Background" Value="{DynamicResource StoryHoverBrush}" />
+    <ControlTheme x:Key="StoryToolbarButton" TargetType="Button" BasedOn="{StaticResource StoryActionButton}">
+      <Setter Property="Foreground" Value="{StaticResource StoryToolbarInk}" />
+      <Setter Property="Padding" Value="9,5" />
+      <Style Selector="^:pointerover /template/ ContentPresenter, ^:focus-visible /template/ ContentPresenter">
+        <Setter Property="Background" Value="#8A20232A" />
+      </Style>
+      <Style Selector="^:pressed /template/ ContentPresenter">
+        <Setter Property="Background" Value="#CC20232A" />
+      </Style>
+    </ControlTheme>
+    <ControlTheme x:Key="StoryChoiceButton" TargetType="Button" BasedOn="{StaticResource StoryActionButton}">
+      <Setter Property="Background" Value="{DynamicResource StoryChoiceBrush}" />
       <Setter Property="Padding" Value="14,8" />
       <Setter Property="BorderBrush" Value="{DynamicResource StoryRuleBrush}" />
       <Setter Property="BorderThickness" Value="1" />
@@ -41,6 +44,30 @@
       </Style>
     </ControlTheme>
   </UserControl.Resources>
+  <UserControl.Styles>
+    <Style Selector="StackPanel.story-tool">
+      <Setter Property="Orientation" Value="Horizontal" />
+      <Setter Property="Spacing" Value="6" />
+      <Setter Property="Effect">
+        <DropShadowEffect Color="#101219" BlurRadius="3" OffsetX="0" OffsetY="1" />
+      </Setter>
+    </Style>
+    <Style Selector="StackPanel.story-tool > Path">
+      <Setter Property="Width" Value="20" />
+      <Setter Property="Height" Value="20" />
+      <Setter Property="VerticalAlignment" Value="Center" />
+      <Setter Property="Stroke" Value="{StaticResource StoryToolbarInk}" />
+      <Setter Property="StrokeThickness" Value="1.5" />
+      <Setter Property="StrokeLineCap" Value="Round" />
+      <Setter Property="StrokeJoin" Value="Round" />
+    </Style>
+    <Style Selector="StackPanel.story-tool > TextBlock">
+      <Setter Property="Foreground" Value="{StaticResource StoryToolbarInk}" />
+      <Setter Property="FontSize" Value="11" />
+      <Setter Property="FontWeight" Value="Medium" />
+      <Setter Property="VerticalAlignment" Value="Center" />
+    </Style>
+  </UserControl.Styles>
   <Viewbox Stretch="Uniform">
     <Border x:Name="StageFrame" Width="960" Height="540" Background="#141925" ClipToBounds="True"
             AutomationProperties.Name="Сцена новеллы">
@@ -52,81 +79,111 @@
           </ScrollViewer>
         </Border>
         <ThemeVariantScope x:Name="StoryPanelTheme" Grid.Row="2" RequestedThemeVariant="Light">
-          <Border x:Name="StoryPanel" Margin="26,0,26,16" CornerRadius="3" IsVisible="False"
-                  BorderBrush="{DynamicResource StoryRuleBrush}" BorderThickness="0,1,0,1">
+          <Border x:Name="StoryPanel" IsVisible="False">
             <Grid RowDefinitions="Auto,Auto">
-              <Border BorderBrush="{DynamicResource StoryRuleBrush}" BorderThickness="0,0,0,1" Padding="18,3">
-                <StackPanel HorizontalAlignment="Right" Orientation="Horizontal" Spacing="3">
-                  <StackPanel x:Name="PlaybackButtons" x:FieldModifier="internal" Orientation="Horizontal"
-                              Spacing="3" IsVisible="False">
-                    <Button x:Name="RestartButton" x:FieldModifier="internal" Content="С начала"
-                            Theme="{StaticResource StoryToolbarButton}" />
-                    <Button x:Name="SaveButton" x:FieldModifier="internal" Content="Сохранить" Theme="{StaticResource StoryToolbarButton}"
-                            AutomationProperties.Name="Сохранить игру" />
-                    <Button x:Name="LoadButton" x:FieldModifier="internal" Content="Загрузить" Theme="{StaticResource StoryToolbarButton}"
-                            AutomationProperties.Name="Загрузить игру" />
-                  </StackPanel>
-                  <Button x:Name="HistoryButton" Content="История" Click="OpenHistory" Theme="{StaticResource StoryToolbarButton}" />
-                  <Button x:Name="HideButton" Content="Скрыть" Click="HideDialogue" Theme="{StaticResource StoryToolbarButton}" />
-                  <Border Width="1" Margin="4,4" Background="{DynamicResource StoryRuleBrush}" />
-                  <Button x:Name="AppearanceButton" Content="Вид" Theme="{StaticResource StoryToolbarButton}"
-                          AutomationProperties.Name="Настроить вид диалога">
-                    <Button.Flyout>
-                      <Flyout Placement="TopEdgeAlignedRight">
-                        <ThemeVariantScope RequestedThemeVariant="Light">
-                          <StackPanel Width="235" Spacing="13" Background="#FFF9EE">
-                            <UniformGrid Columns="2">
-                              <RadioButton x:Name="LightPanelColor" Tag="Light">
-                                <StackPanel Orientation="Horizontal" Spacing="5">
-                                  <Border Width="13" Height="13" CornerRadius="3" Background="#FFF4DE" BorderBrush="#817664"
-                                          BorderThickness="1" VerticalAlignment="Center" />
-                                  <TextBlock Text="Светлый" />
-                                </StackPanel>
-                              </RadioButton>
-                              <RadioButton x:Name="SmokePanelColor" Tag="Smoke">
-                                <StackPanel Orientation="Horizontal" Spacing="5">
-                                  <Border Width="13" Height="13" CornerRadius="3" Background="#E5E9EE" BorderBrush="#707681"
-                                          BorderThickness="1" VerticalAlignment="Center" />
-                                  <TextBlock Text="Дымчатый" />
-                                </StackPanel>
-                              </RadioButton>
-                              <RadioButton x:Name="DarkPanelColor" Tag="Dark">
-                                <StackPanel Orientation="Horizontal" Spacing="5">
-                                  <Border Width="13" Height="13" CornerRadius="3" Background="#11151C" VerticalAlignment="Center" />
-                                  <TextBlock Text="Тёмный" />
-                                </StackPanel>
-                              </RadioButton>
-                              <RadioButton x:Name="BluePanelColor" Tag="Blue">
-                                <StackPanel Orientation="Horizontal" Spacing="5">
-                                  <Border Width="13" Height="13" CornerRadius="3" Background="#091728" VerticalAlignment="Center" />
-                                  <TextBlock Text="Синий" />
-                                </StackPanel>
-                              </RadioButton>
-                            </UniformGrid>
-                            <Grid ColumnDefinitions="*,Auto">
-                              <TextBlock Text="Непрозрачность фона" />
-                              <TextBlock x:Name="PanelOpacityText" Grid.Column="1" />
-                            </Grid>
-                            <Slider x:Name="PanelOpacity" Minimum="60" Maximum="100" TickFrequency="1"
-                                    IsSnapToTickEnabled="True" AutomationProperties.Name="Непрозрачность фона" />
-                          </StackPanel>
-                        </ThemeVariantScope>
-                      </Flyout>
-                    </Button.Flyout>
+              <StackPanel HorizontalAlignment="Right" Orientation="Horizontal" Margin="0,0,24,3">
+                <StackPanel x:Name="PlaybackButtons" x:FieldModifier="internal" Orientation="Horizontal"
+                            IsVisible="False">
+                  <Button x:Name="RestartButton" x:FieldModifier="internal" Theme="{StaticResource StoryToolbarButton}"
+                          AutomationProperties.Name="С начала">
+                    <StackPanel Classes="story-tool">
+                      <Path Data="M 3,8 A 7,7 0 1 1 5,15 M 3,3 L 3,8 L 8,8" />
+                      <TextBlock Text="С начала" />
+                    </StackPanel>
+                  </Button>
+                  <Button x:Name="SaveButton" x:FieldModifier="internal" Theme="{StaticResource StoryToolbarButton}"
+                          AutomationProperties.Name="Сохранить игру">
+                    <StackPanel Classes="story-tool">
+                      <Path Data="M 3,12 L 3,17 L 17,17 L 17,12 M 10,2 L 10,12 M 6,8 L 10,12 L 14,8" />
+                      <TextBlock Text="Сохранить" />
+                    </StackPanel>
+                  </Button>
+                  <Button x:Name="LoadButton" x:FieldModifier="internal" Theme="{StaticResource StoryToolbarButton}"
+                          AutomationProperties.Name="Загрузить игру">
+                    <StackPanel Classes="story-tool">
+                      <Path Data="M 3,12 L 3,17 L 17,17 L 17,12 M 10,12 L 10,2 M 6,6 L 10,2 L 14,6" />
+                      <TextBlock Text="Загрузить" />
+                    </StackPanel>
                   </Button>
                 </StackPanel>
+                <Button x:Name="HistoryButton" Click="OpenHistory" Theme="{StaticResource StoryToolbarButton}"
+                        AutomationProperties.Name="История диалога">
+                  <StackPanel Classes="story-tool">
+                    <Path Data="M 6,4 L 17,4 M 6,10 L 17,10 M 6,16 L 17,16 M 3,4 L 3.2,4 M 3,10 L 3.2,10 M 3,16 L 3.2,16" />
+                    <TextBlock Text="История" />
+                  </StackPanel>
+                </Button>
+                <Button x:Name="HideButton" Click="HideDialogue" Theme="{StaticResource StoryToolbarButton}"
+                        AutomationProperties.Name="Скрыть диалог">
+                  <StackPanel Classes="story-tool">
+                    <Path Data="M 2,10 Q 5,5 10,5 Q 15,5 18,10 Q 15,15 10,15 Q 5,15 2,10 M 3,17 L 17,3" />
+                    <TextBlock Text="Скрыть" />
+                  </StackPanel>
+                </Button>
+                <Button x:Name="AppearanceButton" Theme="{StaticResource StoryToolbarButton}"
+                        AutomationProperties.Name="Настроить вид диалога">
+                  <StackPanel Classes="story-tool">
+                    <Path Data="M 3,5 L 7,5 M 11,5 L 17,5 M 9,3 L 9,7 M 3,10 L 12,10 M 16,10 L 17,10 M 14,8 L 14,12 M 3,15 L 5,15 M 9,15 L 17,15 M 7,13 L 7,17" />
+                    <TextBlock Text="Вид" />
+                  </StackPanel>
+                  <Button.Flyout>
+                    <Flyout Placement="TopEdgeAlignedRight">
+                      <ThemeVariantScope RequestedThemeVariant="Light">
+                        <StackPanel Width="235" Spacing="13" Background="#FFF9EE">
+                          <UniformGrid Columns="2">
+                            <RadioButton x:Name="LightPanelColor" Tag="Light">
+                              <StackPanel Orientation="Horizontal" Spacing="5">
+                                <Border Width="13" Height="13" CornerRadius="3" Background="#FFF4DE" BorderBrush="#817664"
+                                        BorderThickness="1" VerticalAlignment="Center" />
+                                <TextBlock Text="Светлый" />
+                              </StackPanel>
+                            </RadioButton>
+                            <RadioButton x:Name="SmokePanelColor" Tag="Smoke">
+                              <StackPanel Orientation="Horizontal" Spacing="5">
+                                <Border Width="13" Height="13" CornerRadius="3" Background="#E5E9EE" BorderBrush="#707681"
+                                        BorderThickness="1" VerticalAlignment="Center" />
+                                <TextBlock Text="Дымчатый" />
+                              </StackPanel>
+                            </RadioButton>
+                            <RadioButton x:Name="DarkPanelColor" Tag="Dark">
+                              <StackPanel Orientation="Horizontal" Spacing="5">
+                                <Border Width="13" Height="13" CornerRadius="3" Background="#11151C" VerticalAlignment="Center" />
+                                <TextBlock Text="Тёмный" />
+                              </StackPanel>
+                            </RadioButton>
+                            <RadioButton x:Name="BluePanelColor" Tag="Blue">
+                              <StackPanel Orientation="Horizontal" Spacing="5">
+                                <Border Width="13" Height="13" CornerRadius="3" Background="#091728" VerticalAlignment="Center" />
+                                <TextBlock Text="Синий" />
+                              </StackPanel>
+                            </RadioButton>
+                          </UniformGrid>
+                          <Grid ColumnDefinitions="*,Auto">
+                            <TextBlock Text="Непрозрачность фона" />
+                            <TextBlock x:Name="PanelOpacityText" Grid.Column="1" />
+                          </Grid>
+                          <Slider x:Name="PanelOpacity" Minimum="60" Maximum="100" TickFrequency="1"
+                                  IsSnapToTickEnabled="True" AutomationProperties.Name="Непрозрачность фона" />
+                        </StackPanel>
+                      </ThemeVariantScope>
+                    </Flyout>
+                  </Button.Flyout>
+                </Button>
+              </StackPanel>
+              <Border x:Name="DialogueSurface" Grid.Row="1" MinHeight="126">
+                <ScrollViewer MaxHeight="233" Padding="108,31,37,20">
+                  <StackPanel Spacing="10">
+                    <TextBlock x:Name="StatusText" Foreground="{DynamicResource StoryTextBrush}"
+                               Effect="{DynamicResource StoryTextEdge}" FontSize="21" TextWrapping="Wrap" />
+                    <TextBlock x:Name="DialogueText" Foreground="{DynamicResource StoryTextBrush}"
+                               Effect="{DynamicResource StoryTextEdge}" FontSize="25"
+                               FontFamily="Georgia, Cambria, Times New Roman" LineHeight="35" TextWrapping="Wrap" />
+                    <StackPanel x:Name="OptionsPanel" Spacing="8" />
+                    <TextBlock x:Name="SaveStatus" x:FieldModifier="internal" Foreground="{DynamicResource StoryTextBrush}"
+                               Effect="{DynamicResource StoryTextEdge}" FontSize="16" TextWrapping="Wrap" IsVisible="False" />
+                  </StackPanel>
+                </ScrollViewer>
               </Border>
-              <ScrollViewer Grid.Row="1" MinHeight="96" MaxHeight="233" Padding="35,15,35,19">
-                <StackPanel Spacing="10">
-                  <TextBlock x:Name="StatusText" Foreground="{DynamicResource StoryTextBrush}" FontSize="21"
-                             TextWrapping="Wrap" />
-                  <TextBlock x:Name="DialogueText" Foreground="{DynamicResource StoryTextBrush}" FontSize="25"
-                             FontFamily="Georgia, Cambria, Times New Roman" LineHeight="35" TextWrapping="Wrap" />
-                  <StackPanel x:Name="OptionsPanel" Spacing="8" />
-                  <TextBlock x:Name="SaveStatus" x:FieldModifier="internal" Foreground="{DynamicResource StoryTextBrush}" FontSize="16"
-                             TextWrapping="Wrap" IsVisible="False" />
-                </StackPanel>
-              </ScrollViewer>
             </Grid>
           </Border>
         </ThemeVariantScope>

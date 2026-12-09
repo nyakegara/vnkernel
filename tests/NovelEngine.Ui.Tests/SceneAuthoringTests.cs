@@ -210,13 +210,17 @@ public sealed class SceneAuthoringTests
             void AssertReadable(string state)
             {
                 var stage = Overlay(Find<Border>(story, "StageFrame").Background, Colors.Black);
-                var panel = Overlay(Find<Border>(story, "StoryPanel").Background, stage);
-                var background = Overlay(presenter.Background, panel);
-                var foreground = Overlay((button.Content as TextBlock)?.Foreground ?? presenter.Foreground, background);
-                var light = Math.Max(Luminance(foreground), Luminance(background));
-                var dark = Math.Min(Luminance(foreground), Luminance(background));
-                var ratio = (light + 0.05) / (dark + 0.05);
-                Assert.True(ratio >= 4.5, $"{state}: {foreground} on {background}, contrast {ratio:F2}:1");
+                var gradient = Assert.IsAssignableFrom<ILinearGradientBrush>(Find<Border>(story, "DialogueSurface").Background);
+                foreach (var stop in gradient.GradientStops)
+                {
+                    var panel = Overlay(new SolidColorBrush(stop.Color, gradient.Opacity), stage);
+                    var background = Overlay(presenter.Background, panel);
+                    var foreground = Overlay((button.Content as TextBlock)?.Foreground ?? presenter.Foreground, background);
+                    var light = Math.Max(Luminance(foreground), Luminance(background));
+                    var dark = Math.Min(Luminance(foreground), Luminance(background));
+                    var ratio = (light + 0.05) / (dark + 0.05);
+                    Assert.True(ratio >= 4.5, $"{state} at {stop.Offset:P0}: {foreground} on {background}, contrast {ratio:F2}:1");
+                }
             }
         }
         finally

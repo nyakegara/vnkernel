@@ -253,20 +253,38 @@ public sealed partial class StoryView : UserControl
             StoryPanelPalette.Blue => (Color.Parse("#091728"), true),
             _ => (Color.Parse("#FFF4DE"), false)
         };
-        var foreground = isDark ? Color.Parse("#FFFDF8") : Color.Parse("#171411");
-        var hover = isDark ? Color.Parse("#29000000") : Color.Parse("#32FFFFFF");
-        var pressed = isDark ? Color.Parse("#45000000") : Color.Parse("#4AFFFFFF");
-        var choicePressed = isDark ? Color.Parse("#66000000") : Color.Parse("#6BFFFFFF");
+        var foreground = isDark ? Color.Parse("#FFFDF8") : Color.Parse("#28242A");
+        var outline = isDark ? Color.Parse("#EE10121A") : Color.Parse("#FAFFFDF6");
+        var choice = isDark ? Color.Parse("#D41A202B") : Color.Parse("#DCFFF7E9");
+        var pressed = isDark ? Color.Parse("#F1333C4B") : Color.Parse("#F3FFFFFF");
+        var choicePressed = isDark ? Color.Parse("#FF4A566A") : Color.Parse("#FFFFF1D9");
         var rule = isDark ? Color.Parse("#57E4D6BA") : Color.Parse("#554D4030");
         StoryPanelTheme.RequestedThemeVariant = isDark ? ThemeVariant.Dark : ThemeVariant.Light;
-        StoryPanel.Background = new SolidColorBrush(Color.FromArgb((byte)Math.Round(appearance.Opacity * 255 / 100d),
-            fill.R, fill.G, fill.B));
+        DialogueSurface.Background = new LinearGradientBrush
+        {
+            StartPoint = Avalonia.RelativePoint.TopLeft,
+            EndPoint = new Avalonia.RelativePoint(0, 1, Avalonia.RelativeUnit.Relative),
+            GradientStops =
+            [
+                new GradientStop(Tint(0), 0),
+                new GradientStop(Tint(0.52), 0.18),
+                new GradientStop(Tint(0.87), 0.46),
+                new GradientStop(Tint(1), 1)
+            ]
+        };
         StoryPanel.Resources["StoryTextBrush"] = new SolidColorBrush(foreground);
-        StoryPanel.Resources["StoryHoverBrush"] = new SolidColorBrush(hover);
+        StoryPanel.Resources["StoryTextEdge"] = new DropShadowEffect
+        {
+            Color = outline, BlurRadius = 2, OffsetX = 0, OffsetY = 0
+        };
+        StoryPanel.Resources["StoryChoiceBrush"] = new SolidColorBrush(choice);
         StoryPanel.Resources["StoryPressedBrush"] = new SolidColorBrush(pressed);
         StoryPanel.Resources["StoryChoicePressedBrush"] = new SolidColorBrush(choicePressed);
         StoryPanel.Resources["StoryRuleBrush"] = new SolidColorBrush(rule);
         PanelOpacityText.Text = $"{appearance.Opacity}%";
+
+        Color Tint(double strength) => Color.FromArgb((byte)Math.Round(appearance.Opacity * 255 / 100d * strength),
+            fill.R, fill.G, fill.B);
     }
 
     private static bool IsControlInput(object? source) =>

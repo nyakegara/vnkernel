@@ -120,9 +120,15 @@ public sealed class StoryPlaybackControlsTests
         var path = Path.Combine(fixture.Playback.Root, "test-appearance.json");
         var story = new StoryView(path);
         fixture.ShowStory(story);
-        var panel = story.FindControl<Border>("StoryPanel")!;
+        var stage = story.FindControl<Border>("StageFrame")!;
+        var surface = story.FindControl<Border>("DialogueSurface")!;
         var dialogue = story.FindControl<TextBlock>("DialogueText")!;
-        var light = Assert.IsAssignableFrom<ISolidColorBrush>(panel.Background).Color;
+        var surfaceOrigin = surface.TranslatePoint(default, stage)!.Value;
+        Assert.Equal(0, surfaceOrigin.X);
+        Assert.Equal(stage.Bounds.Width, surface.Bounds.Width, 2);
+        Assert.Equal(stage.Bounds.Height, surfaceOrigin.Y + surface.Bounds.Height, 2);
+        Assert.InRange(surface.Bounds.Height / stage.Bounds.Height, 0.21, 0.28);
+        var light = SurfaceColor(story);
         var darkText = Assert.IsAssignableFrom<ISolidColorBrush>(dialogue.Foreground).Color;
         Assert.Equal(153, light.A);
         Assert.StartsWith("Georgia", dialogue.FontFamily.Name);
@@ -135,7 +141,7 @@ public sealed class StoryPlaybackControlsTests
         story.FindControl<Slider>("PanelOpacity")!.Value = 80;
         flyout.Hide();
 
-        var blue = Assert.IsAssignableFrom<ISolidColorBrush>(panel.Background).Color;
+        var blue = SurfaceColor(story);
         Assert.Equal(204, blue.A);
         Assert.True(blue.B > blue.R);
         var lightText = Assert.IsAssignableFrom<ISolidColorBrush>(dialogue.Foreground).Color;
@@ -144,7 +150,7 @@ public sealed class StoryPlaybackControlsTests
 
         var reopened = new StoryView(path);
         fixture.ShowStory(reopened);
-        Assert.Equal(blue, Assert.IsAssignableFrom<ISolidColorBrush>(reopened.FindControl<Border>("StoryPanel")!.Background).Color);
+        Assert.Equal(blue, SurfaceColor(reopened));
         return Task.CompletedTask;
     }, "Начало", "Дальше");
 
@@ -154,12 +160,19 @@ public sealed class StoryPlaybackControlsTests
         var path = Path.Combine(fixture.Playback.Root, "test-appearance.json");
         File.WriteAllText(path, """{"Palette":"Blue","Opacity":180}""");
         fixture.ShowStory(new StoryView(path));
-        var panel = Assert.IsAssignableFrom<StoryView>(fixture.Window.Content).FindControl<Border>("StoryPanel")!;
-        var color = Assert.IsAssignableFrom<ISolidColorBrush>(panel.Background).Color;
+        var color = SurfaceColor(Assert.IsType<StoryView>(fixture.Window.Content));
         Assert.Equal(153, color.A);
         Assert.True(color.B > color.R);
         return Task.CompletedTask;
     }, "Начало");
+
+    private static Color SurfaceColor(StoryView story)
+    {
+        var surface = story.FindControl<Border>("DialogueSurface")!;
+        var gradient = Assert.IsAssignableFrom<ILinearGradientBrush>(surface.Background);
+        Assert.Equal(0, gradient.GradientStops.First().Color.A);
+        return gradient.GradientStops.Last().Color;
+    }
 
     private static async Task OnUi(Func<Fixture, Task> run, params string[] dialogue)
     {
