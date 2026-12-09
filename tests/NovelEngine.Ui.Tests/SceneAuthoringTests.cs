@@ -19,8 +19,45 @@ using PlayerWindow = NovelEngine.Player.MainWindow;
 
 namespace NovelEngine.Ui.Tests;
 
+[Collection("Avalonia UI")]
 public sealed class SceneAuthoringTests
 {
+    [Fact]
+    public Task ClickingLighthouseSceneShowsItsCommands() => OnUi(async directory =>
+    {
+        var model = await SceneEditorViewModel.CreateAsync(directory.Root, "Огонь на мысе");
+        var entryId = model.Project.Manifest.EntrySceneId;
+        model.AddCommand(new SayCommand(Guid.NewGuid(), Guid.NewGuid(), "На развилке."));
+        var lighthouse = model.AddScene("Маяк");
+        model.Open(model.Project, lighthouse.Id);
+        var command = new SayCommand(Guid.NewGuid(), Guid.NewGuid(), "Ты зажигаешь маяк.");
+        model.AddCommand(command);
+        model.Open(model.Project, entryId);
+
+        var editor = new SceneEditorView();
+        editor.Open(model);
+        var window = new Window { Width = 1200, Height = 750, Content = editor };
+        window.Show();
+        try
+        {
+            var scenes = Find<ListBox>(editor, "SceneList");
+            var row = Assert.Single(scenes.GetVisualDescendants().OfType<ListBoxItem>(),
+                item => item.Content is SceneDocument scene && scene.Id == lighthouse.Id);
+            var center = row.TranslatePoint(new Point(row.Bounds.Width / 2, row.Bounds.Height / 2), window);
+            Assert.NotNull(center);
+            window.MouseDown(center.Value, MouseButton.Left);
+            window.MouseUp(center.Value, MouseButton.Left);
+
+            Assert.Equal(lighthouse.Id, model.SelectedScene?.Id);
+            Assert.Equal("Маяк", Find<TextBlock>(editor, "CurrentSceneText").Text);
+            Assert.Equal(command, Assert.Single(Find<ListBox>(editor, "CommandList").Items));
+        }
+        finally
+        {
+            window.Close();
+        }
+    });
+
     [Fact]
     public Task AuthorCanCreateChoiceWithoutCode() => OnUi(async directory =>
     {
@@ -104,19 +141,22 @@ public sealed class SceneAuthoringTests
         var editor = new SceneEditorView();
         editor.Open(model);
         Click(editor, "StartPreviewButton");
+        var editorWindow = new Window { Width = 1200, Height = 750, Content = editor };
+        editorWindow.Show();
         var player = new PlayerWindow();
         await player.OpenProjectAsync(directory.Root, directory.Profile);
+        player.Show();
 
         try
         {
             var editorStory = Find<StoryView>(Find<StoryPlaybackView>(editor, "Preview"), "Story");
             var playerStory = Find<StoryView>(Find<StoryPlaybackView>(player, "Playback"), "Story");
-            foreach (var story in new[] { editorStory, playerStory })
+            foreach (var (story, window) in new (StoryView, Window)[] { (editorStory, editorWindow), (playerStory, player) })
             {
                 Assert.Equal("Я вижу берег.", Find<TextBlock>(story, "DialogueText").Text);
                 Assert.NotNull(Find<Image>(story, "BackgroundImage").Source);
                 Assert.Empty(story.Diagnostics);
-                Click(story, "AdvanceButton");
+                ClickStage(story, window);
                 var button = Assert.IsType<Button>(Assert.Single(Find<StackPanel>(story, "OptionsPanel").Children));
                 Assert.Equal("Идти к морю", Assert.IsType<TextBlock>(button.Content).Text);
                 button.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
@@ -126,15 +166,14 @@ public sealed class SceneAuthoringTests
         finally
         {
             player.Close();
+            editorWindow.Close();
         }
     });
 
     [Theory]
-    [InlineData(false, false)]
-    [InlineData(true, false)]
-    [InlineData(false, true)]
-    [InlineData(true, true)]
-    public Task StageButtonsHaveReadableTextInEveryEnabledState(bool choice, bool darkWindow) => OnUi(directory =>
+    [InlineData(false)]
+    [InlineData(true)]
+    public Task ChoiceButtonsHaveReadableTextInEveryEnabledState(bool darkWindow) => OnUi(directory =>
     {
         var story = new StoryView();
         var window = new Window
@@ -145,16 +184,13 @@ public sealed class SceneAuthoringTests
             RequestedThemeVariant = darkWindow ? ThemeVariant.Dark : ThemeVariant.Light
         };
         var snapshot = new RuntimeSnapshot(Guid.NewGuid(), Guid.NewGuid(), new Dictionary<Guid, VariableValue>(),
-            choice ? null : new DialogueState(Guid.NewGuid(), "Утро"),
-            choice ? [new ChoiceOptionState(Guid.NewGuid(), Guid.NewGuid(), "Выйти к морю")] : [],
+            null, [new ChoiceOptionState(Guid.NewGuid(), Guid.NewGuid(), "Выйти к морю")],
             new StageState(null, []), RuntimeStatus.Waiting, []);
         story.ShowSnapshot(snapshot, directory.Root, new Dictionary<Guid, AssetDefinition>());
         window.Show();
         try
         {
-            var button = choice
-                ? Assert.IsType<Button>(Assert.Single(Find<StackPanel>(story, "OptionsPanel").Children))
-                : Find<Button>(story, "AdvanceButton");
+            var button = Assert.IsType<Button>(Assert.Single(Find<StackPanel>(story, "OptionsPanel").Children));
             var presenter = Assert.Single(button.GetVisualDescendants().OfType<ContentPresenter>(),
                 control => control.Name == "PART_ContentPresenter");
             var center = button.TranslatePoint(new Point(button.Bounds.Width / 2, button.Bounds.Height / 2), window);
@@ -253,6 +289,7 @@ public sealed class SceneAuthoringTests
 
         var reopened = new PlayerWindow();
         await reopened.OpenProjectAsync(directory.Root, directory.Profile);
+        reopened.Show();
         var playback = Find<StoryPlaybackView>(reopened, "Playback");
         try
         {
@@ -260,7 +297,7 @@ public sealed class SceneAuthoringTests
             Assert.Equal("Начало", Find<TextBlock>(story, "DialogueText").Text);
             await playback.Playback!.LoadAsync();
             Assert.Equal("Место сохранения", Find<TextBlock>(story, "DialogueText").Text);
-            Click(story, "AdvanceButton");
+            ClickStage(story, reopened);
             Assert.Equal("После загрузки", Find<TextBlock>(story, "DialogueText").Text);
         }
         finally
@@ -368,6 +405,15 @@ public sealed class SceneAuthoringTests
 
     private static void Click(Control control, string name) =>
         Find<Button>(control, name).RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+
+    private static void ClickStage(StoryView story, Window window)
+    {
+        var stage = Find<Border>(story, "StageFrame");
+        var point = stage.TranslatePoint(new Point(stage.Bounds.Width / 2, stage.Bounds.Height / 4), window);
+        Assert.NotNull(point);
+        window.MouseDown(point.Value, MouseButton.Left);
+        window.MouseUp(point.Value, MouseButton.Left);
+    }
 
     private static Color Overlay(IBrush? brush, Color behind)
     {

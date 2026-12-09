@@ -17,7 +17,8 @@ public sealed partial class SceneEditorView : UserControl
     public SceneEditorView()
     {
         InitializeComponent();
-        SceneList.ItemTemplate = new FuncDataTemplate<SceneDocument>((scene, _) => new TextBlock
+        // Avalonia clears an item's content before recycling its list row.
+        SceneList.ItemTemplate = new FuncDataTemplate<SceneDocument>((scene, _) => scene is null ? null : new TextBlock
         {
             Text = scene.Id == model?.Project.Manifest.EntrySceneId ? $"{scene.Name} (начальная)" : scene.Name,
             TextTrimming = TextTrimming.CharacterEllipsis

@@ -1,4 +1,5 @@
 using Avalonia.Controls;
+using Avalonia.Media;
 using NovelEngine.Domain;
 using static NovelEngine.Editor.Scenes.AuthoringFields;
 
@@ -19,7 +20,7 @@ internal sealed class ConditionFields
     private readonly StackPanel details = new() { Spacing = 8 };
     private Func<Condition?> read = () => null;
 
-    internal ConditionFields(ProjectSnapshot project, Condition? condition, string label, bool expanded = false)
+    internal ConditionFields(ProjectSnapshot project, Condition? condition, string label, string? hint = null, bool expanded = false)
     {
         this.project = project;
         kind = Select(Enum.GetValues<Kind>(), KindLabel, condition switch
@@ -29,12 +30,20 @@ internal sealed class ConditionFields
             AnyCondition => Kind.Any,
             _ => Kind.None
         });
+        var content = new StackPanel { Spacing = 8 };
+        if (hint is not null)
+        {
+            content.Children.Add(new TextBlock { Text = hint, TextWrapping = TextWrapping.Wrap });
+        }
+
+        content.Children.Add(Labeled("Тип условия", kind));
+        content.Children.Add(details);
         Control = new Expander
         {
             Header = label,
             IsExpanded = expanded,
             HorizontalAlignment = Avalonia.Layout.HorizontalAlignment.Stretch,
-            Content = new StackPanel { Spacing = 8, Children = { Labeled("Тип условия", kind), details } }
+            Content = content
         };
         Build(condition);
         kind.SelectionChanged += (_, _) => Build(null);

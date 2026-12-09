@@ -8,6 +8,7 @@ public sealed class StoryPlayback
 {
     private readonly SaveStore saves = new();
     private readonly string profileRoot;
+    private readonly List<DialogueState> dialogueHistory = [];
     private StorySession session;
 
     public StoryPlayback(ProjectSnapshot project, string root, string? profileRoot = null)
@@ -15,34 +16,35 @@ public sealed class StoryPlayback
         Project = project;
         Root = root;
         this.profileRoot = profileRoot ?? SaveStore.ResolveProfileRoot(project.Manifest.Id);
+        DialogueHistory = dialogueHistory.AsReadOnly();
         session = new StorySession(project);
-        session.Start();
+        RecordDialogue(session.Start());
     }
 
     public ProjectSnapshot Project { get; }
     public string Root { get; }
     public RuntimeSnapshot Snapshot => session.Capture();
+    public IReadOnlyList<DialogueState> DialogueHistory { get; }
 
     public event EventHandler? SnapshotChanged;
 
     public void Advance()
     {
-        session.Advance();
-        SnapshotChanged?.Invoke(this, EventArgs.Empty);
+        UpdateSnapshot(session.Advance());
     }
 
     public void Choose(Guid optionId)
     {
-        session.Choose(optionId);
-        SnapshotChanged?.Invoke(this, EventArgs.Empty);
+        UpdateSnapshot(session.Choose(optionId));
     }
 
     public void Restart()
     {
         var fresh = new StorySession(Project);
-        fresh.Start();
+        var snapshot = fresh.Start();
         session = fresh;
-        SnapshotChanged?.Invoke(this, EventArgs.Empty);
+        dialogueHistory.Clear();
+        UpdateSnapshot(snapshot);
     }
 
     public Task SaveAsync(CancellationToken ct = default)
@@ -62,8 +64,23 @@ public sealed class StoryPlayback
         }
 
         var fresh = new StorySession(Project);
-        fresh.Restore(save.State);
+        var snapshot = fresh.Restore(save.State);
         session = fresh;
+        dialogueHistory.Clear();
+        UpdateSnapshot(snapshot);
+    }
+
+    private void UpdateSnapshot(RuntimeSnapshot snapshot)
+    {
+        RecordDialogue(snapshot);
         SnapshotChanged?.Invoke(this, EventArgs.Empty);
+    }
+
+    private void RecordDialogue(RuntimeSnapshot snapshot)
+    {
+        if (snapshot.Dialogue is { } dialogue)
+        {
+            dialogueHistory.Add(dialogue);
+        }
     }
 }

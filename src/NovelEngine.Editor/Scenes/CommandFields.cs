@@ -39,7 +39,17 @@ internal sealed class CommandFields
             return;
         }
 
-        var condition = new ConditionFields(project, command.Condition, "Условие выполнения");
+        if (command is EndCommand)
+        {
+            panel.Children.Add(new TextBlock
+            {
+                Text = "Завершает прохождение в этой точке. Поставьте команду после последней реплики нужной ветки.",
+                TextWrapping = TextWrapping.Wrap
+            });
+        }
+
+        var condition = new ConditionFields(project, command.Condition, "Условие выполнения",
+            "Команда выполнится, когда условие верно. Иначе история перейдёт к следующей команде.");
         panel.Children.Add(condition.Control);
         var readFields = read;
         read = () => readFields() with { Condition = condition.Read() };
@@ -143,7 +153,8 @@ internal sealed class CommandFields
             {
                 var text = new TextBox { Name = $"OptionText{optionIndex}", Text = option.Text };
                 var target = SelectScene(project, option.TargetSceneId, $"OptionTarget{optionIndex}");
-                var condition = new ConditionFields(project, option.Condition, "Условие показа ответа");
+                var condition = new ConditionFields(project, option.Condition, "Условие показа ответа",
+                    "Ответ появится, когда условие верно. Например, если доверие больше 2.");
                 row.Children.Add(Labeled("Текст ответа", text));
                 row.Children.Add(Labeled("Сцена перехода", target));
                 row.Children.Add(condition.Control);

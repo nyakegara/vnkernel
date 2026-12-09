@@ -1,5 +1,6 @@
 <Project Sdk="Microsoft.NET.Sdk">
   <ItemGroup>
+    <InternalsVisibleTo Include="NovelEngine.Ui.Tests" />
     <PackageReference Include="Avalonia" />
     <ProjectReference Include="../NovelEngine.Storage/NovelEngine.Storage.csproj" />
   </ItemGroup>

@@ -13,6 +13,9 @@ public sealed partial class StoryPlaybackView : UserControl
         InitializeComponent();
         Story.AdvanceRequested += (_, _) => Playback?.Advance();
         Story.OptionChosen += (_, optionId) => Playback?.Choose(optionId);
+        Story.RestartButton.Click += Restart;
+        Story.SaveButton.Click += Save;
+        Story.LoadButton.Click += Load;
     }
 
     public StoryPlayback? Playback { get; private set; }
@@ -25,8 +28,8 @@ public sealed partial class StoryPlaybackView : UserControl
         }
 
         Playback = playback;
-        SaveButton.IsVisible = enableSaveSlots;
-        LoadButton.IsVisible = enableSaveSlots;
+        Story.SaveButton.IsVisible = enableSaveSlots;
+        Story.LoadButton.IsVisible = enableSaveSlots;
         if (playback is not null)
         {
             playback.SnapshotChanged += Refresh;
@@ -34,14 +37,15 @@ public sealed partial class StoryPlaybackView : UserControl
 
         Report(null);
         Refresh();
+        Story.FocusStage();
     }
 
     private void Refresh(object? sender = null, EventArgs? args = null)
     {
-        PlaybackButtons.IsVisible = Playback is not null;
+        Story.PlaybackButtons.IsVisible = Playback is not null;
         if (Playback is { } playback)
         {
-            Story.ShowSnapshot(playback.Snapshot, playback.Root, playback.Project.Assets);
+            Story.ShowSnapshot(playback.Snapshot, playback.Root, playback.Project.Assets, playback.DialogueHistory);
         }
         else
         {
@@ -54,14 +58,14 @@ public sealed partial class StoryPlaybackView : UserControl
     private void UpdateButtons()
     {
         Story.IsEnabled = !busy;
-        PlaybackButtons.IsEnabled = !busy;
-        SaveButton.IsEnabled = Playback?.Snapshot.Status == RuntimeStatus.Waiting;
+        Story.SaveButton.IsEnabled = Playback?.Snapshot.Status == RuntimeStatus.Waiting;
     }
 
     private void Restart(object? sender, RoutedEventArgs args)
     {
         Report(null);
         Playback?.Restart();
+        Story.FocusStage();
     }
 
     private async void Save(object? sender, RoutedEventArgs args) =>
@@ -104,12 +108,13 @@ public sealed partial class StoryPlaybackView : UserControl
         if (ReferenceEquals(Playback, playback))
         {
             Report(message);
+            Story.FocusStage();
         }
     }
 
     private void Report(string? message)
     {
-        SaveStatus.Text = message;
-        SaveStatus.IsVisible = message is not null;
+        Story.SaveStatus.Text = message;
+        Story.SaveStatus.IsVisible = message is not null;
     }
 }
